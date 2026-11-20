@@ -29,8 +29,9 @@
     "version:check": "node scripts/sync-version.mjs --check",
     "check:release": "node scripts/check-release.mjs",
     "package:chrome": "node scripts/package-extension.mjs chrome",
+    "package:edge": "node scripts/package-extension.mjs edge",
     "package:firefox": "node scripts/package-extension.mjs firefox",
-    "release:extensions": "pnpm version:check && pnpm icons:check && pnpm build:chrome && pnpm build:firefox && pnpm package:chrome && pnpm package:firefox"
+    "release:extensions": "pnpm version:check && pnpm icons:check && pnpm build:chrome && pnpm build:firefox && pnpm package:chrome && pnpm package:edge && pnpm package:firefox"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

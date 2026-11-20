@@ -44,9 +44,11 @@ pnpm -C extensions/firefox install
 pnpm release:extensions
 ```
 
-This verifies versions and icons, builds both extensions, and writes:
+This verifies versions and icons, builds the Chromium and Firefox extensions,
+and writes:
 
 - `artifacts/media-launcher-chrome-X.Y.Z.zip`
+- `artifacts/media-launcher-edge-X.Y.Z.zip` (same Chromium build as Chrome)
 - `artifacts/media-launcher-firefox-X.Y.Z.xpi`
 
 Both archives contain `manifest.json` at the root. The Firefox build clears
@@ -86,11 +88,11 @@ manually with a tag name.
 
 Jobs:
 
-1. **extensions** — verifies versions/metadata, lints, type-checks, builds both
-   extensions, packages ZIP/XPI, creates a source archive, and, when AMO
-   credentials are present, submits the Firefox build to the listed AMO channel
-   with its source archive and changelog release notes. It does not wait for
-   AMO review.
+1. **extensions** — verifies versions/metadata, lints, type-checks, builds the
+   Chromium and Firefox extensions, packages Chrome, Edge, and Firefox archives,
+   creates a source archive, and, when AMO credentials are present, submits the
+   Firefox build to the listed AMO channel with its source archive and changelog
+   release notes. It does not wait for AMO review.
 2. **desktop** — builds Windows, macOS, and Linux packages on native runners,
    signing when the corresponding secrets are present.
 3. **release** — downloads every artifact, writes `SHA256SUMS.txt`, attaches
@@ -138,7 +140,7 @@ want a fully free release, skip it and distribute the Chrome ZIP manually; see
 [docs/installing.md](installing.md). Firefox AMO is free, and Edge Add-ons has no
 registration fee.
 
-Before submitting to either store, enable GitHub Pages for the repository
+Before submitting to a store, enable GitHub Pages for the repository
 (Settings → Pages → Source: GitHub Actions) so
 `https://riad-boussaid.github.io/media-launcher/privacy-policy.html` resolves.
 `pages.yml` publishes `docs/` on pushes to `main`.
@@ -170,6 +172,18 @@ Use `store/firefox/listing.md`, `store/firefox/permissions.md`, and
 `store/firefox/reviewer-notes.md` for the metadata and reviewer notes. Upload
 `store/assets/firefox-screenshot-1280x800.png` and the 128/512 icons.
 
+### Microsoft Edge Add-ons
+
+Edge uses the same Chromium package as Chrome. Each release includes
+`artifacts/media-launcher-edge-X.Y.Z.zip`.
+
+Publishing is manual through the
+[Microsoft Edge Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/).
+Microsoft does not provide a public extension submission API, so the release
+workflow cannot publish Edge automatically. Use `store/edge/listing.md` for the
+listing copy, permission justifications, certification notes, and checklist.
+The Edge Add-ons store has no registration fee.
+
 ### Regenerating listing artwork
 
 ```bash
@@ -192,4 +206,5 @@ The generated PNGs are committed, so this is only needed when the copy changes.
 - [ ] AMO credentials configured (or Firefox submission planned manually)
 - [ ] Tag pushed; release workflow is green
 - [ ] AMO submission appears in the Developer Hub (when automatic)
+- [ ] Edge package uploaded to Partner Center (when publishing Edge)
 - [ ] Store listings and privacy policy URL are current

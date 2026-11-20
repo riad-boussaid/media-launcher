@@ -117,6 +117,7 @@ const requiredFiles = [
   "docs/privacy-policy.md",
   "docs/privacy-policy.html",
   "store/chrome/listing.md",
+  "store/edge/listing.md",
   "store/firefox/listing.md",
   "store/assets/icon-128.png",
   "store/assets/icon-512.png",

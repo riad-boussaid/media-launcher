@@ -69,6 +69,7 @@ jobs:
       - name: Package extension artifacts
         run: |
           pnpm package:chrome
+          pnpm package:edge
           pnpm package:firefox
 
       - name: Create Firefox source archive

@@ -148,6 +148,11 @@ Release artifacts are attached to every GitHub release.
 4. Enable **Developer mode**, click **Load unpacked**, and select the folder
    containing `manifest.json`.
 
+Edge users can use the same ZIP or the matching
+`media-launcher-edge-<version>.zip` from the release; both contain the same
+Chromium build. The Edge Add-ons package is also the file to upload to Partner
+Center.
+
 **Firefox** — install from
 [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/media-launcher/).
 AMO signs the extension and updates it automatically. For a build newer than

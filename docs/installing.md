@@ -17,6 +17,7 @@ page covers the free paths and the warnings you will see on unsigned builds.
 | macOS desktop (Intel) | `Media-Launcher-<version>-mac-x64.dmg` |
 | Linux desktop | `Media-Launcher-<version>-linux-x86_64.AppImage` or `...-linux-amd64.deb` |
 | Chrome / Edge / Brave extension | `media-launcher-chrome-<version>.zip` |
+| Edge Add-ons package | `media-launcher-edge-<version>.zip` (same Chromium build) |
 | Firefox extension | `media-launcher-firefox-<version>.xpi` |
 
 Every release also includes `SHA256SUMS.txt`. Only download releases from this
@@ -27,7 +28,8 @@ repository; do not use third-party repacks.
 The Chrome Web Store charges a one-time $5 developer registration fee. You do
 not need it to use the extension.
 
-1. Download `media-launcher-chrome-<version>.zip` from the latest release.
+1. Download `media-launcher-chrome-<version>.zip` (Edge users can use the same
+   ZIP or `media-launcher-edge-<version>.zip`) from the latest release.
 2. Unzip it into a permanent folder, for example
    `Documents/Media Launcher Extension`. Chrome loads the extension from this
    folder every time it starts, so do not delete it.
@@ -50,9 +52,10 @@ browser starts. That is expected for an unpacked extension; dismiss the warning.
 If you unzip into a new folder instead, Chrome treats it as a different
 extension and you will need to paste the API token again.
 
-Edge Add-ons may also list the extension eventually; that store has no
-registration fee. If no listing is available, the manual steps above work in
-Edge and Brave too.
+Edge Add-ons has no registration fee. If a store listing is available, install
+from the Edge Add-ons store; otherwise the manual steps above work in Edge, and
+the release includes a dedicated `media-launcher-edge-<version>.zip` for Partner
+Center submission.
 
 ## Firefox
 

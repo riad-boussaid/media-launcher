@@ -3,10 +3,12 @@
  * Packages a built browser extension into a distributable archive:
  *
  *   node scripts/package-extension.mjs chrome   -> artifacts/*.zip
+ *   node scripts/package-extension.mjs edge     -> artifacts/*.zip (Chromium build)
  *   node scripts/package-extension.mjs firefox  -> artifacts/*.xpi
  *
- * The manifest is placed at the archive root, as both the Chrome Web Store and
- * addons.mozilla.org expect. Builds with stale or missing files fail loudly.
+ * The manifest is placed at the archive root, as the Chrome Web Store, Microsoft
+ * Edge Add-ons, and addons.mozilla.org expect. Builds with stale or missing
+ * files fail loudly.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -17,18 +19,22 @@ import { unzipSync, zipSync } from "fflate";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const browser = process.argv[2];
 
-if (browser !== "chrome" && browser !== "firefox") {
-  console.error("Usage: node scripts/package-extension.mjs <chrome|firefox>");
+if (!["chrome", "edge", "firefox"].includes(browser)) {
+  console.error(
+    "Usage: node scripts/package-extension.mjs <chrome|edge|firefox>",
+  );
   process.exit(1);
 }
 
-const packageDir = join(root, "extensions", browser);
+// Edge uses the same Chromium build as Chrome.
+const buildDir = browser === "edge" ? "chrome" : browser;
+const packageDir = join(root, "extensions", buildDir);
 const distDir = join(packageDir, "dist");
 const manifestPath = join(distDir, "manifest.json");
 
 if (!existsSync(manifestPath)) {
   console.error(`No built manifest at ${relative(root, manifestPath)}.`);
-  console.error(`Run \`pnpm build:${browser}\` first.`);
+  console.error(`Run \`pnpm build:${buildDir}\` first.`);
   process.exit(1);
 }
 
@@ -130,7 +136,7 @@ const mtime = releaseDate
     : new Date("1980-01-01T00:00:00Z");
 
 const archive = zipSync(entries, { level: 9, mtime });
-const extension = browser === "chrome" ? "zip" : "xpi";
+const extension = browser === "firefox" ? "xpi" : "zip";
 const outDir = join(root, "artifacts");
 mkdirSync(outDir, { recursive: true });
 const outPath = join(
