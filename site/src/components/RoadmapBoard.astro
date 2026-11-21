@@ -1,0 +1,60 @@
+---
+import { roadmapColumns } from "../data/roadmap";
+
+interface Props {
+  /** Show at most this many items per column (used by the landing teaser). */
+  limit?: number;
+  /** Heading level for the column labels; item titles use one level deeper. */
+  level?: 2 | 3;
+}
+
+const { limit, level = 3 } = Astro.props;
+
+const ColumnHeading = `h${level}` as "h2" | "h3";
+const ItemHeading = `h${level + 1}` as "h3" | "h4";
+
+const columns = roadmapColumns.map((column) => ({
+  ...column,
+  shown: limit ? column.items.slice(0, limit) : column.items,
+  remaining: limit ? Math.max(0, column.items.length - limit) : 0,
+}));
+---
+
+<div class="roadmap-board">
+  {
+    columns.map((column) => (
+      <section
+        class="roadmap-column"
+        data-status={column.status}
+        aria-labelledby={`roadmap-${column.status}`}
+      >
+        <div class="roadmap-column-head">
+          <ColumnHeading class="roadmap-status" id={`roadmap-${column.status}`}>
+            <span class="roadmap-dot" aria-hidden="true" />
+            {column.label}
+          </ColumnHeading>
+          <span class="roadmap-count" aria-hidden="true">
+            {column.items.length}
+          </span>
+        </div>
+        <p class="roadmap-summary">{column.summary}</p>
+
+        <ul class="roadmap-items">
+          {column.shown.map((item) => (
+            <li class="roadmap-item">
+              <div class="roadmap-item-head">
+                <ItemHeading>{item.title}</ItemHeading>
+                <span class="roadmap-tag">{item.tag}</span>
+              </div>
+              <p>{item.body}</p>
+            </li>
+          ))}
+        </ul>
+
+        {column.remaining > 0 && (
+          <p class="roadmap-remaining">+{column.remaining} more</p>
+        )}
+      </section>
+    ))
+  }
+</div>

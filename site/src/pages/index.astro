@@ -1,19 +1,15 @@
 ---
 import { Image } from "astro:assets";
 import Icon from "../components/Icon.astro";
+import RoadmapBoard from "../components/RoadmapBoard.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import { roadmapUpdatedLabel } from "../data/roadmap";
 import Base from "../layouts/Base.astro";
-import icon from "../assets/images/icon.png";
 import optionsShot from "../assets/images/options.png";
 import popupShot from "../assets/images/popup.png";
 import remoteShot from "../assets/images/remote.png";
 
-const repo = "https://github.com/riad-boussaid/media-launcher";
-const releases = `${repo}/releases/latest`;
-const issues = `${repo}/issues`;
-const installGuide = `${repo}/blob/main/docs/installing.md`;
-const chromeGuide = `${installGuide}#chrome-edge-and-brave-manual-install`;
-const firefoxGuide = `${installGuide}#firefox`;
-const amoListing = "https://addons.mozilla.org/firefox/addon/media-launcher/";
 const privacyPolicy = "https://riad-boussaid.github.io/media-launcher/privacy-policy.html";
 
 type FeatureIcon =
@@ -123,88 +119,30 @@ const faqs = [
 const desktopCards = [
   {
     title: "Windows",
+    anchor: "windows",
+    icon: "monitor" as const,
     body: "NSIS installer with a normal setup wizard. Unsigned builds show SmartScreen once.",
     note: "SmartScreen: More info → Run anyway.",
-    links: [{ label: "Download for Windows", href: releases }],
   },
   {
     title: "macOS",
-    body: "Universal downloads for Apple Silicon and Intel. Requires mpv; Homebrew is the easiest install.",
+    anchor: "macos",
+    icon: "monitor" as const,
+    body: "Apple Silicon and Intel downloads. Requires mpv; Homebrew is the easiest install.",
     note: "Unsigned builds: right-click → Open, or clear quarantine.",
-    links: [{ label: "Download for macOS", href: releases }],
   },
   {
     title: "Linux",
+    anchor: "linux",
+    icon: "terminal" as const,
     body: "AppImage for any distribution, or a Debian/Ubuntu package. mpv comes from your distro.",
     note: "Checksums and attestations are attached to every release.",
-    links: [{ label: "Download for Linux", href: releases }],
   },
 ];
-
-const browserCards = [
-  {
-    title: "Chrome, Edge & Brave",
-    body: "Download the ZIP and load it unpacked. No store account or registration fee is required.",
-    note: "Chrome shows a developer-mode warning for unpacked extensions.",
-    links: [
-      { label: "Install guide", href: chromeGuide },
-      { label: "Download ZIP", href: releases },
-    ],
-  },
-  {
-    title: "Firefox",
-    body: "Install from addons.mozilla.org. AMO signs the extension and keeps it updated automatically.",
-    note: "For a build newer than the store listing, load the release XPI temporarily.",
-    links: [
-      { label: "Install on AMO", href: amoListing },
-      { label: "Firefox guide", href: firefoxGuide },
-      { label: "Latest XPI", href: releases },
-    ],
-  },
-];
-
-const sourceCard = {
-  title: "Build from source",
-  body: "Clone the repository and build the desktop app, server, and extensions with Node 22+ and pnpm.",
-  note: "Development instructions are in the README.",
-  links: [
-    { label: "Source code", href: repo },
-    { label: "Development guide", href: `${repo}#development` },
-  ],
-};
 ---
 
 <Base>
-  <header class="site-header">
-    <div class="container nav">
-      <a class="brand" href="/" aria-label="Media Launcher home">
-        <Image src={icon} alt="" width={34} height={34} />
-        <span>Media Launcher</span>
-      </a>
-
-      <nav class="nav-links" aria-label="Main navigation">
-        <a href="#features">Features</a>
-        <a href="#screenshots">Screenshots</a>
-        <a href="#install">Install</a>
-        <a href="#privacy">Privacy</a>
-        <a href="#faq">FAQ</a>
-      </nav>
-
-      <div class="nav-actions">
-        <a class="button button-ghost button-small" href={repo} rel="noopener">
-          GitHub
-        </a>
-        <a
-          class="button button-primary button-small"
-          href={releases}
-          rel="noopener"
-        >
-          Download
-          <Icon name="download" size={14} />
-        </a>
-      </div>
-    </div>
-  </header>
+  <SiteHeader />
 
   <main id="main">
     <section class="hero">
@@ -226,7 +164,7 @@ const sourceCard = {
           </p>
 
           <div class="hero-actions">
-            <a class="button button-primary" href={releases} rel="noopener">
+            <a class="button button-primary" href="/downloads">
               Download for free
               <Icon name="download" size={15} />
             </a>
@@ -450,99 +388,77 @@ const sourceCard = {
       </div>
     </section>
 
-    <section class="section" id="install">
+    <section class="section" id="roadmap">
       <div class="container">
         <div class="section-head">
-          <div class="section-kicker">Install</div>
-          <h2 class="section-title">Free on every platform.</h2>
+          <div class="section-kicker">Roadmap</div>
+          <h2 class="section-title">
+            What's coming<br />
+            <span class="gradient-text">next.</span>
+          </h2>
           <p class="section-lead">
-            Download the desktop app and a browser extension. Desktop builds are
-            unsigned, so expect a one-time SmartScreen or Gatekeeper prompt;
-            the install guide shows the exact steps.
+            A living list of what is in progress, what is queued behind it, and
+            what is further out. Updated {roadmapUpdatedLabel}.
           </p>
         </div>
 
-        <div class="install-grid">
-          {
-            desktopCards.map((card) => (
-              <article class="install-card">
-                <div class="install-card-header">
-                  <div class="install-icon">
-                    <Icon
-                      name={card.title === "Linux" ? "terminal" : "monitor"}
-                      size={18}
-                    />
-                  </div>
-                  <h3>{card.title}</h3>
-                </div>
-                <p>{card.body}</p>
-                <div class="install-links">
-                  {card.links.map((link) => (
-                    <a
-                      class="button button-ghost"
-                      href={link.href}
-                      rel="noopener"
-                    >
-                      {link.label}
-                      <Icon name="arrow" size={13} />
-                    </a>
-                  ))}
-                </div>
-                <div class="install-note">{card.note}</div>
-              </article>
-            ))
-          }
+        <RoadmapBoard limit={2} level={3} />
 
-          {
-            browserCards.map((card) => (
-              <article class="install-card">
-                <div class="install-card-header">
-                  <div class="install-icon">
-                    <Icon name="globe" size={18} />
-                  </div>
-                  <h3>{card.title}</h3>
-                </div>
-                <p>{card.body}</p>
-                <div class="install-links">
-                  {card.links.map((link) => (
-                    <a
-                      class="button button-ghost"
-                      href={link.href}
-                      rel="noopener"
-                    >
-                      {link.label}
-                      <Icon name="arrow" size={13} />
-                    </a>
-                  ))}
-                </div>
-                <div class="install-note">{card.note}</div>
-              </article>
-            ))
-          }
+        <div class="roadmap-actions">
+          <a class="button button-ghost button-small" href="/roadmap">
+            Full roadmap
+            <Icon name="arrow" size={13} />
+          </a>
+          <span class="roadmap-caveat">
+            Directions, not promises — items can move or drop.
+          </span>
+        </div>
+      </div>
+    </section>
 
-          <article class="install-card">
-            <div class="install-card-header">
-              <div class="install-icon">
-                <Icon name="code" size={18} />
-              </div>
-              <h3>{sourceCard.title}</h3>
-            </div>
-            <p>{sourceCard.body}</p>
-            <div class="install-links">
-              {sourceCard.links.map((link) => (
-                <a class="button button-ghost" href={link.href} rel="noopener">
-                  {link.label}
-                  <Icon name="arrow" size={13} />
-                </a>
-              ))}
-            </div>
-            <div class="install-note">{sourceCard.note}</div>
-          </article>
+    <section class="section" id="install">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Download</div>
+          <h2 class="section-title">Free on every platform.</h2>
+          <p class="section-lead">
+            The desktop app bundles a local server; the browser extension is the
+            remote. Desktop builds are unsigned, so expect a one-time SmartScreen
+            or Gatekeeper prompt — the downloads page walks through it.
+          </p>
         </div>
 
-        <div class="install-note" style="margin-top: 18px;">
-          Full download, update, verification, and troubleshooting steps:
-          <a href={installGuide} rel="noopener">installing.md</a>.
+        <div class="install-grid install-grid-compact">
+          {
+            desktopCards.map((card) => (
+              <article class="install-card install-card-compact">
+                <div class="install-card-header">
+                  <div class="install-icon">
+                    <Icon name={card.icon} size={18} />
+                  </div>
+                  <h3>{card.title}</h3>
+                </div>
+                <p>{card.body}</p>
+                <div class="install-links">
+                  <a class="button button-ghost" href={`/downloads#${card.anchor}`}>
+                    Get {card.title}
+                    <Icon name="arrow" size={13} />
+                  </a>
+                </div>
+                <div class="install-note">{card.note}</div>
+              </article>
+            ))
+          }
+        </div>
+
+        <div class="install-all">
+          <a class="button button-primary button-small" href="/downloads">
+            All downloads & install steps
+            <Icon name="arrow" size={13} />
+          </a>
+          <span class="roadmap-caveat">
+            Browser extensions, file names, checksums, and troubleshooting.
+          </span>
         </div>
       </div>
     </section>
@@ -644,51 +560,5 @@ const sourceCard = {
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div class="footer-brand-column">
-          <a class="footer-brand" href="/" aria-label="Media Launcher home">
-            <Image src={icon} alt="" width={28} height={28} />
-            <span>Media Launcher</span>
-          </a>
-          <p class="footer-tagline">
-            Send videos from your browser to mpv. Free, open source, and local
-            by default.
-          </p>
-        </div>
-
-        <div class="footer-column">
-          <h4>Product</h4>
-          <a href="#features">Features</a>
-          <a href="#screenshots">Screenshots</a>
-          <a href="#install">Install</a>
-          <a href="#privacy">Privacy</a>
-          <a href="#faq">FAQ</a>
-        </div>
-
-        <div class="footer-column">
-          <h4>Resources</h4>
-          <a href={repo} rel="noopener">GitHub</a>
-          <a href={releases} rel="noopener">Releases</a>
-          <a href={installGuide} rel="noopener">Install guide</a>
-          <a href={privacyPolicy} rel="noopener">Privacy policy</a>
-        </div>
-
-        <div class="footer-column">
-          <h4>Community</h4>
-          <a href={issues} rel="noopener">Report an issue</a>
-          <a href={`${repo}/blob/main/LICENSE`} rel="noopener">MIT License</a>
-          <a href={`${repo}/blob/main/CHANGELOG.md`} rel="noopener">Changelog</a>
-          <a href={`${repo}/blob/main/docs/releasing.md`} rel="noopener">Release guide</a>
-        </div>
-      </div>
-
-      <div class="footer-bottom">
-        <span>© 2026 Riad Boussaid · MIT License</span>
-        <span>Not affiliated with YouTube, Vimeo, Twitch, or mpv.</span>
-        <span>Built with Astro.</span>
-      </div>
-    </div>
-  </footer>
+  <SiteFooter />
 </Base>

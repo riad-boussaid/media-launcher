@@ -1,0 +1,478 @@
+---
+import Icon from "../components/Icon.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import Base from "../layouts/Base.astro";
+
+const repo = "https://github.com/riad-boussaid/media-launcher";
+const releases = `${repo}/releases/latest`;
+const issues = `${repo}/issues`;
+const installGuide = `${repo}/blob/main/docs/installing.md`;
+const verifyGuide = `${installGuide}#verifying-a-release`;
+const signingGuide = `${installGuide}#free-signing-options`;
+const amoListing = "https://addons.mozilla.org/firefox/addon/media-launcher/";
+const developmentGuide = `${repo}#development`;
+
+const quickStart = [
+  {
+    title: "Install the desktop app",
+    body: "It runs the local server that the extension talks to.",
+  },
+  {
+    title: "Add mpv and yt-dlp",
+    body: "mpv is required; yt-dlp lets it stream from supported sites.",
+  },
+  {
+    title: "Add the extension",
+    body: "Firefox from AMO, Chromium browsers from the release ZIP.",
+  },
+  {
+    title: "Connect them",
+    body: "Copy the token in the app, then Detect server in the extension.",
+  },
+];
+
+const platforms = [
+  {
+    id: "windows",
+    title: "Windows",
+    icon: "monitor" as const,
+    file: "Media-Launcher-<version>-win-x64.exe",
+    body: "A normal NSIS setup wizard. The installer is unsigned, so SmartScreen warns once.",
+    steps: [
+      "Download the installer from the latest release and run it.",
+      "If SmartScreen shows “Windows protected your PC”, click More info → Run anyway.",
+      "Choose the install directory, then finish the wizard.",
+    ],
+    note: "The app can install portable mpv, yt-dlp, and ffmpeg copies on first launch without admin rights.",
+    code: "",
+    verify: "Get-FileHash .\\Media-Launcher-<version>-win-x64.exe -Algorithm SHA256",
+    verifyHint: "Compare the hash with the matching line in SHA256SUMS.txt.",
+  },
+  {
+    id: "macos",
+    title: "macOS",
+    icon: "monitor" as const,
+    file: "Media-Launcher-<version>-mac-arm64.dmg or -mac-x64.dmg",
+    body: "Apple Silicon and Intel disk images. Builds are unsigned and not notarized, so Gatekeeper blocks the first launch.",
+    steps: [
+      "Download the DMG that matches your Mac: arm64 for Apple Silicon, x64 for Intel.",
+      "Open the DMG and drag Media Launcher to Applications.",
+      "On first launch, right-click the app → Open → Open, or allow it in System Settings → Privacy & Security → Open Anyway.",
+      "Install mpv and yt-dlp with Homebrew:",
+    ],
+    code: "brew install mpv yt-dlp",
+    note: "The app also looks in /opt/homebrew/bin for Apple Silicon Homebrew.",
+    verify: "shasum -a 256 Media-Launcher-<version>-mac-arm64.dmg",
+    verifyHint: "There is no free Apple notarization path; unsigned builds are the free option.",
+  },
+  {
+    id: "linux",
+    title: "Linux",
+    icon: "terminal" as const,
+    file: "…-linux-x86_64.AppImage or …-linux-amd64.deb",
+    body: "An AppImage that runs anywhere, or a Debian/Ubuntu package. mpv and yt-dlp come from your distribution.",
+    steps: [
+      "AppImage: download it, then make it executable and run it with the commands below.",
+      "Debian or Ubuntu: install the .deb with apt.",
+      "Install mpv and yt-dlp from your distribution.",
+    ],
+    code: "chmod +x Media-Launcher-<version>-linux-x86_64.AppImage\n./Media-Launcher-<version>-linux-x86_64.AppImage\n\n# Debian / Ubuntu\nsudo apt install ./Media-Launcher-<version>-linux-amd64.deb\nsudo apt install mpv yt-dlp",
+    note: "On Ubuntu 24.04 or newer without FUSE 2: sudo apt install libfuse2t64, or run the AppImage with --appimage-extract-and-run.",
+    verify: "sha256sum Media-Launcher-<version>-linux-x86_64.AppImage",
+    verifyHint: "Linux packages are not code-signed; integrity comes from checksums and attestations.",
+  },
+];
+---
+
+<Base
+  title="Download Media Launcher — Windows, macOS, Linux, Chrome, Edge, Firefox"
+  description="Download Media Launcher for Windows, macOS, or Linux, and install the browser extension for Chrome, Edge, Brave, or Firefox. Free, unsigned builds with checksums and install steps."
+>
+  <SiteHeader current="downloads" />
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <span class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          Download
+        </span>
+
+        <h1 class="page-title">
+          Get Media Launcher<br />
+          <span class="gradient-text">onto your machine.</span>
+        </h1>
+
+        <p class="page-lead">
+          One desktop app and one browser extension. Everything is MIT licensed
+          and free — no account, no store purchase required. The only friction is
+          a one-time warning on unsigned desktop builds, explained step by step
+          below.
+        </p>
+
+        <div class="page-meta">
+          <a class="button button-primary button-small" href={releases} rel="noopener">
+            Latest release
+            <Icon name="download" size={14} />
+          </a>
+          <a class="pill pill-link" href={installGuide} rel="noopener">
+            Full install guide
+            <Icon name="arrow" size={12} />
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section dl-quick-section">
+      <div class="container">
+        <ol class="dl-quick">
+          {
+            quickStart.map((step, index) => (
+              <li class="dl-quick-step">
+                <span class="dl-quick-num" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <div>
+                  <strong>{step.title}</strong>
+                  <p>{step.body}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+
+    <section class="section dl-section" id="desktop">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Desktop app</div>
+          <h2 class="section-title">Pick your platform.</h2>
+          <p class="section-lead">
+            Every build includes the local server and checks GitHub Releases for
+            updates. File names use the release version, for example
+            <code class="dl-inline-code">1.2.0</code>.
+          </p>
+        </div>
+
+        <div class="dl-cards">
+          {
+            platforms.map((platform) => (
+              <article class="dl-card" id={platform.id}>
+                <div class="dl-card-head">
+                  <div class="install-icon">
+                    <Icon name={platform.icon} size={18} />
+                  </div>
+                  <div class="dl-card-title">
+                    <h3>{platform.title}</h3>
+                    <code class="dl-file">{platform.file}</code>
+                  </div>
+                  <a
+                    class="button button-primary button-small"
+                    href={releases}
+                    rel="noopener"
+                  >
+                    Download
+                    <Icon name="download" size={13} />
+                  </a>
+                </div>
+
+                <p class="dl-card-intro">{platform.body}</p>
+
+                <div class="dl-card-body">
+                  <ol class="dl-steps">
+                    {platform.steps.map((step) => (
+                      <li>{step}</li>
+                    ))}
+                  </ol>
+
+                  {platform.code && (
+                    <pre class="dl-code"><code>{platform.code}</code></pre>
+                  )}
+
+                  <p class="dl-note">{platform.note}</p>
+                </div>
+
+                <details class="dl-details">
+                  <summary>Verify this download</summary>
+                  <pre class="dl-code"><code>{platform.verify}</code></pre>
+                  <p>{platform.verifyHint}</p>
+                </details>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section dl-section" id="extensions">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Browser extension</div>
+          <h2 class="section-title">Then connect the browser.</h2>
+          <p class="section-lead">
+            The extension needs the desktop app running. Firefox installs from
+            AMO; Chromium browsers install from the release ZIP because the
+            Chrome Web Store charges a registration fee.
+          </p>
+        </div>
+
+        <div class="dl-extension-grid">
+          <article class="dl-card" id="chromium">
+            <div class="dl-card-head">
+              <div class="install-icon">
+                <Icon name="globe" size={18} />
+              </div>
+              <div class="dl-card-title">
+                <h3>Chrome, Edge & Brave</h3>
+                <code class="dl-file">media-launcher-chrome-&lt;version&gt;.zip</code>
+              </div>
+              <a
+                class="button button-primary button-small"
+                href={releases}
+                rel="noopener"
+              >
+                Get the ZIP
+                <Icon name="download" size={13} />
+              </a>
+            </div>
+
+            <p class="dl-card-intro">
+              Manual install, no store account. Edge users can use the same ZIP
+              or the dedicated <code class="dl-inline-code">media-launcher-edge-&lt;version&gt;.zip</code>.
+            </p>
+
+            <ol class="dl-steps">
+              <li>
+                Unzip the release into a permanent folder, for example
+                <code class="dl-inline-code">Documents/Media Launcher Extension</code>.
+              </li>
+              <li>
+                Open <code class="dl-inline-code">chrome://extensions</code>,
+                <code class="dl-inline-code">edge://extensions</code>, or
+                <code class="dl-inline-code">brave://extensions</code>.
+              </li>
+              <li>Turn on Developer mode.</li>
+              <li>
+                Click Load unpacked and select the folder that directly contains
+                <code class="dl-inline-code">manifest.json</code>.
+              </li>
+              <li>Pin Media Launcher to the toolbar.</li>
+            </ol>
+
+            <p class="dl-note">
+              Keep that folder: the browser loads from it on every start. To
+              update, unzip the new release over the same folder and click
+              Reload, which preserves the API token and settings.
+            </p>
+          </article>
+
+          <article class="dl-card" id="firefox">
+            <div class="dl-card-head">
+              <div class="install-icon">
+                <Icon name="shield" size={18} />
+              </div>
+              <div class="dl-card-title">
+                <h3>Firefox</h3>
+                <code class="dl-file">media-launcher-firefox-&lt;version&gt;.xpi</code>
+              </div>
+              <a
+                class="button button-primary button-small"
+                href={amoListing}
+                rel="noopener"
+              >
+                Install on AMO
+                <Icon name="arrow" size={13} />
+              </a>
+            </div>
+
+            <p class="dl-card-intro">
+              AMO signs the extension, hosts it, and keeps it updated. No fee and
+              no manual steps.
+            </p>
+
+            <ol class="dl-steps">
+              <li>
+                To try a GitHub build before it reaches the store, download the
+                XPI from Releases.
+              </li>
+              <li>
+                Open <code class="dl-inline-code">about:debugging#/runtime/this-firefox</code>
+                → Load Temporary Add-on and pick
+                <code class="dl-inline-code">manifest.json</code>.
+              </li>
+            </ol>
+
+            <p class="dl-note">
+              Release Firefox only installs signed XPIs permanently, so temporary
+              add-ons disappear on restart. Firefox for Android is not supported:
+              the extension needs the desktop app and Firefox's desktop sidebar.
+            </p>
+
+            <div class="dl-links">
+              <a class="button button-ghost button-small" href={releases} rel="noopener">
+                Latest XPI
+                <Icon name="download" size={13} />
+              </a>
+              <a class="button button-ghost button-small" href={`${installGuide}#firefox`} rel="noopener">
+                Firefox notes
+                <Icon name="arrow" size={13} />
+              </a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section dl-section" id="requirements">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Requirements</div>
+          <h2 class="section-title">Three tools, one of them required.</h2>
+          <p class="section-lead">
+            Media Launcher is a remote control for mpv, not a player of its own.
+            The app checks for what is missing on first launch and shows the
+            right command for your system.
+          </p>
+        </div>
+
+        <div class="dl-req-grid">
+          <article class="dl-req-card">
+            <div class="feature-icon"><Icon name="play" size={18} /></div>
+            <h3>mpv <span class="dl-req-tag">Required</span></h3>
+            <p>
+              Playback happens in mpv, so it must be installed and on your PATH.
+              Homebrew, apt, and the portable Windows copy all work.
+            </p>
+          </article>
+          <article class="dl-req-card">
+            <div class="feature-icon"><Icon name="download" size={18} /></div>
+            <h3>yt-dlp <span class="dl-req-tag">Recommended</span></h3>
+            <p>
+              Resolves page URLs into streams, titles, chapters, and live status.
+              Without it, mpv only opens direct media links.
+            </p>
+          </article>
+          <article class="dl-req-card">
+            <div class="feature-icon"><Icon name="code" size={18} /></div>
+            <h3>ffmpeg <span class="dl-req-tag">Practical</span></h3>
+            <p>
+              Merges separate video and audio streams. The app bundles portable
+              copies on Windows and can install yt-dlp elsewhere.
+            </p>
+          </article>
+        </div>
+
+        <p class="dl-footnote">
+          No Node, no account, and no cloud service is involved in normal use.
+          The API binds to loopback by default and requires the token shown in
+          Settings → Connection.
+        </p>
+      </div>
+    </section>
+
+    <section class="section dl-section" id="verify">
+      <div class="container">
+        <div class="dl-verify">
+          <div>
+            <div class="section-kicker">Integrity</div>
+            <h2>Check what you downloaded.</h2>
+            <p>
+              Every release attaches <code class="dl-inline-code">SHA256SUMS.txt</code>
+              and a GitHub build-provenance attestation. Only download from this
+              repository's Releases page; third-party repacks are not covered.
+            </p>
+            <ul class="check-list">
+              <li>
+                <Icon name="check" size={15} />
+                SHA-256 checksums for every desktop and extension artifact
+              </li>
+              <li>
+                <Icon name="check" size={15} />
+                Attestations prove the file was built by this repository's workflow
+              </li>
+              <li>
+                <Icon name="check" size={15} />
+                Unsigned builds are documented, not silently trusted
+              </li>
+            </ul>
+            <div class="hero-actions">
+              <a class="button button-ghost button-small" href={verifyGuide} rel="noopener">
+                Verification steps
+                <Icon name="arrow" size={13} />
+              </a>
+              <a class="button button-ghost button-small" href={signingGuide} rel="noopener">
+                Why the builds are unsigned
+              </a>
+            </div>
+          </div>
+
+          <div class="dl-verify-code">
+            <span class="dl-code-label">macOS / Linux</span>
+            <pre class="dl-code"><code>sha256sum -c SHA256SUMS.txt</code></pre>
+            <span class="dl-code-label">GitHub CLI</span>
+            <pre class="dl-code"><code>gh attestation verify Media-Launcher-&lt;version&gt;-win-x64.exe \
+  --repo riad-boussaid/media-launcher</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section dl-section" id="source">
+      <div class="container">
+        <div class="dl-source">
+          <div>
+            <div class="section-kicker">Source</div>
+            <h2>Or build it yourself.</h2>
+            <p>
+              The desktop app, server, and both extensions build from the same
+              repository with Node 22+ and pnpm. Development instructions cover
+              the dev servers, checks, and packaging.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-ghost button-small" href={repo} rel="noopener">
+                Source code
+                <Icon name="arrow" size={13} />
+              </a>
+              <a class="button button-ghost button-small" href={developmentGuide} rel="noopener">
+                Development guide
+              </a>
+            </div>
+          </div>
+
+          <pre class="dl-code"><code>git clone https://github.com/riad-boussaid/media-launcher.git
+cd media-launcher
+pnpm install
+pnpm build</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="section cta-band-section">
+      <div class="container">
+        <div class="cta-band">
+          <div>
+            <h2>Stuck on a step?</h2>
+            <p>
+              The install guide has plain, copy-paste steps for every platform,
+              plus fixes for SmartScreen, Gatekeeper, unpacked extensions, and a
+              server that is not found.
+            </p>
+          </div>
+          <div class="cta-band-actions">
+            <a class="button button-primary button-small" href={installGuide} rel="noopener">
+              Open the install guide
+              <Icon name="arrow" size={13} />
+            </a>
+            <a class="button button-ghost button-small" href={issues} rel="noopener">
+              Ask on GitHub
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter />
+</Base>

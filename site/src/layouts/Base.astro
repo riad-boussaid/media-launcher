@@ -1,4 +1,5 @@
 ---
+import Icon from "../components/Icon.astro";
 import "../styles/global.css";
 
 interface Props {
@@ -72,8 +73,70 @@ const structuredData = {
       set:html={JSON.stringify(structuredData)}
     />
   </head>
-  <body>
+  <body id="top">
     <a class="skip-link" href="#main">Skip to content</a>
     <slot />
+
+    <a class="to-top" id="to-top" href="#top" aria-label="Back to top">
+      <Icon name="arrow-up" size={17} />
+    </a>
+
+    <script is:inline>
+      (() => {
+        const header = document.querySelector(".site-header");
+        const toTop = document.getElementById("to-top");
+        const toggle = document.querySelector("[data-nav-toggle]");
+        const menu = document.getElementById("mobile-nav");
+
+        let frame = 0;
+        const sync = () => {
+          frame = 0;
+          const y = window.scrollY;
+          header?.toggleAttribute("data-scrolled", y > 8);
+          toTop?.toggleAttribute("data-visible", y > 640);
+        };
+        window.addEventListener(
+          "scroll",
+          () => {
+            if (!frame) frame = requestAnimationFrame(sync);
+          },
+          { passive: true },
+        );
+        sync();
+
+        if (toggle && menu) {
+          const setOpen = (open) => {
+            toggle.setAttribute("aria-expanded", String(open));
+            toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+            menu.hidden = !open;
+            document.body.classList.toggle("menu-open", open);
+          };
+          toggle.addEventListener("click", () =>
+            setOpen(toggle.getAttribute("aria-expanded") !== "true"),
+          );
+          menu.addEventListener("click", (event) => {
+            if (event.target.closest("a")) setOpen(false);
+          });
+          document.addEventListener("click", (event) => {
+            if (toggle.getAttribute("aria-expanded") !== "true") return;
+            if (!event.target.closest(".site-header")) setOpen(false);
+          });
+          document.addEventListener("keydown", (event) => {
+            if (
+              event.key === "Escape" &&
+              toggle.getAttribute("aria-expanded") === "true"
+            ) {
+              setOpen(false);
+              toggle.focus();
+            }
+          });
+          window
+            .matchMedia("(min-width: 981px)")
+            .addEventListener("change", (event) => {
+              if (event.matches) setOpen(false);
+            });
+        }
+      })();
+    </script>
   </body>
 </html>

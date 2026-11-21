@@ -1,0 +1,90 @@
+---
+import { Image } from "astro:assets";
+import icon from "../assets/images/icon.png";
+import Icon from "./Icon.astro";
+
+interface Props {
+  /** Marks the matching nav item as the current page. */
+  current?: "roadmap" | "downloads";
+}
+
+const { current } = Astro.props;
+
+const repo = "https://github.com/riad-boussaid/media-launcher";
+
+const links = [
+  { label: "Features", href: "/#features" },
+  { label: "Screenshots", href: "/#screenshots" },
+  { label: "Roadmap", href: "/#roadmap", page: "/roadmap" },
+  { label: "Downloads", href: "/downloads", page: "/downloads" },
+  { label: "Privacy", href: "/#privacy" },
+  { label: "FAQ", href: "/#faq" },
+];
+
+const isCurrent = (page?: string) => Boolean(page) && page === current;
+---
+
+<header class="site-header">
+  <div class="container nav">
+    <a class="brand" href="/" aria-label="Media Launcher home">
+      <Image src={icon} alt="" width={34} height={34} />
+      <span>Media Launcher</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Main navigation">
+      {
+        links.map((link) => (
+          <a
+            href={isCurrent(link.page) ? link.page : link.href}
+            aria-current={isCurrent(link.page) ? "page" : undefined}
+          >
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="nav-actions">
+      <a class="button button-ghost button-small" href={repo} rel="noopener">
+        GitHub
+      </a>
+      <a class="button button-primary button-small" href="/downloads">
+        Download
+        <Icon name="download" size={14} />
+      </a>
+      <button
+        class="nav-toggle"
+        type="button"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="mobile-nav"
+        data-nav-toggle
+      >
+        <span class="nav-toggle-bars" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <div class="mobile-nav" id="mobile-nav" hidden>
+    <nav class="container mobile-nav-inner" aria-label="Mobile navigation">
+      {
+        links.map((link) => (
+          <a
+            href={isCurrent(link.page) ? link.page : link.href}
+            aria-current={isCurrent(link.page) ? "page" : undefined}
+          >
+            {link.label}
+          </a>
+        ))
+      }
+      <a class="mobile-nav-extra" href={repo} rel="noopener">
+        GitHub
+        <Icon name="arrow" size={13} />
+      </a>
+    </nav>
+  </div>
+</header>

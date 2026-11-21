@@ -1,0 +1,104 @@
+---
+import Icon from "../components/Icon.astro";
+import RoadmapBoard from "../components/RoadmapBoard.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import { roadmapUpdatedLabel } from "../data/roadmap";
+import Base from "../layouts/Base.astro";
+
+const repo = "https://github.com/riad-boussaid/media-launcher";
+const issues = `${repo}/issues`;
+const changelog = `${repo}/blob/main/CHANGELOG.md`;
+---
+
+<Base
+  title="Roadmap — Media Launcher"
+  description="What's in progress, what's next, and what's further out for Media Launcher, the one-click browser-to-mpv launcher."
+>
+  <SiteHeader current="roadmap" />
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <span class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          Roadmap
+        </span>
+
+        <h1 class="page-title">
+          What we're building<br />
+          <span class="gradient-text">next.</span>
+        </h1>
+
+        <p class="page-lead">
+          Media Launcher ships in small, steady releases. This is what is being
+          worked on now, what is queued behind it, and what is further out —
+          with no invented dates.
+        </p>
+
+        <div class="page-meta">
+          <span class="pill">Last updated {roadmapUpdatedLabel}</span>
+          <a class="pill pill-link" href={changelog} rel="noopener">
+            What already shipped
+            <Icon name="arrow" size={12} />
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section roadmap-section">
+      <div class="container">
+        <RoadmapBoard level={2} />
+
+        <div class="roadmap-note">
+          <div class="roadmap-note-icon">
+            <Icon name="history" size={18} />
+          </div>
+          <div>
+            <strong>How this list works</strong>
+            <p>
+              An item appears here when work starts and leaves when it ships.
+              The changelog is the record of what actually landed; this page is
+              only a direction. Items can move between columns or drop entirely
+              if a better approach turns up.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section cta-band-section">
+      <div class="container">
+        <div class="cta-band">
+          <div>
+            <h2>Missing something?</h2>
+            <p>
+              Roadmap items usually start as a GitHub issue: describe the
+              problem you hit, not just the feature you want, and it is easier to
+              place.
+            </p>
+          </div>
+          <div class="cta-band-actions">
+            <a
+              class="button button-primary button-small"
+              href={`${issues}/new`}
+              rel="noopener"
+            >
+              Suggest an item
+              <Icon name="arrow" size={13} />
+            </a>
+            <a
+              class="button button-ghost button-small"
+              href={issues}
+              rel="noopener"
+            >
+              Browse open issues
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter />
+</Base>

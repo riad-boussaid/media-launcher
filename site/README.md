@@ -129,6 +129,32 @@ Astro optimizes the imported images to WebP at build time.
 The site has no analytics, cookies, or third-party scripts. Keep it that way to
 stay consistent with the privacy policy.
 
+## Interaction
+
+- The header is `position: sticky` and switches to a compact, more opaque state
+  after scrolling (`[data-scrolled]`).
+- Below 980px the nav links collapse into a disclosure menu (`#mobile-nav`). It
+  closes on link click, Escape, outside click, or resizing back to desktop.
+- A floating back-to-top appears after 640px of scroll and hides while the
+  mobile menu is open; the footer also has a plain `#top` link.
+- This is one small inline script in `src/layouts/Base.astro`. There is still no
+  external JavaScript or dependency for it.
+
+## Roadmap content
+
+The roadmap is a curated list, not a synced issue tracker. Edit
+`src/data/roadmap.ts`:
+
+- `roadmapColumns` holds three columns — `now`, `next`, and `later` — each with
+  a label, a one-line summary, and items (`title`, `body`, `tag`).
+- `roadmapUpdated` is the ISO date shown on both roadmap views. Bump it whenever
+  the lists change.
+- The landing page renders the first two items of each column
+  (`<RoadmapBoard limit={2} />`); `/roadmap` renders every item.
+
+Keep it honest: move an item to `now` when work actually starts, and remove it
+when it ships (the CHANGELOG records what landed). Do not add target dates.
+
 ## Structure
 
 ```text
@@ -143,8 +169,27 @@ site/
     _headers
   src/
     assets/images/
-    components/Icon.astro
+    components/
+      Icon.astro
+      RoadmapBoard.astro
+      SiteFooter.astro
+      SiteHeader.astro
+    data/roadmap.ts
     layouts/Base.astro
-    pages/index.astro
+    pages/
+      index.astro
+      downloads.astro
+      roadmap.astro
     styles/global.css
 ```
+
+## Downloads page
+
+`src/pages/downloads.astro` holds the detailed install content: per-platform
+file names, SmartScreen/Gatekeeper steps, the Chromium unpacked-extension flow,
+requirements, and checksum/attestation commands. It mirrors
+`docs/installing.md`, which stays the source of truth for troubleshooting.
+
+Keep the two in sync when release file names or install steps change. The
+landing page's `#install` section is a three-card teaser that links to
+`/downloads#windows`, `#macos`, and `#linux`.
