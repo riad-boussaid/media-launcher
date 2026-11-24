@@ -39,17 +39,26 @@ const STYLES = `
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
+    height: var(--ml-height, 36px);
     max-width: 100%;
     margin: 0;
     padding: 0 12px 0 5px;
-    border: 1px solid rgba(94, 234, 212, 0.38);
-    border-radius: 18px;
-    background: rgba(15, 23, 42, 0.9);
-    color: #f0fdfa;
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-      "Helvetica Neue", Arial, sans-serif;
-    font-size: 13px;
+    border: 1px solid var(--ml-surface-border, rgba(94, 234, 212, 0.38));
+    border-radius: var(--ml-radius, 18px);
+    background: var(--ml-surface, rgba(15, 23, 42, 0.9));
+    color: var(--ml-surface-color, #f0fdfa);
+    font-family: var(
+      --ml-font-family,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif
+    );
+    font-size: var(--ml-font-size, 13px);
     font-weight: 600;
     line-height: 1;
     letter-spacing: 0.01em;
@@ -68,8 +77,8 @@ const STYLES = `
   }
 
   button:hover {
-    background: rgba(15, 23, 42, 0.98);
-    border-color: rgba(94, 234, 212, 0.65);
+    background: var(--ml-surface-hover, rgba(15, 23, 42, 0.98));
+    border-color: var(--ml-surface-border, rgba(94, 234, 212, 0.65));
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.12),
       0 2px 6px rgba(0, 0, 0, 0.34);
@@ -85,14 +94,14 @@ const STYLES = `
   }
 
   button[data-saved="true"] {
-    background: #047857;
-    border-color: transparent;
-    color: #fff;
+    background: var(--ml-saved-surface, #047857);
+    border-color: var(--ml-saved-border, transparent);
+    color: var(--ml-saved-color, #fff);
   }
 
   button[data-saved="true"]:hover {
-    background: #065f46;
-    border-color: transparent;
+    background: var(--ml-saved-surface, #065f46);
+    border-color: var(--ml-saved-border, transparent);
   }
 
   button[data-state="saving"] {
@@ -355,6 +364,8 @@ export function createSaveButton({
   } else if (variant === "badge") {
     Object.assign(host.style, {
       position: "absolute",
+      left: "0",
+      top: "0",
       zIndex: "10",
       display: "inline-flex",
       lineHeight: "0",

@@ -20,6 +20,8 @@ export interface ActionButton {
   readonly variant: ActionButtonVariant;
   readonly element: HTMLElement;
   setLabel(label: string): void;
+  /** Explains a failure on hover; pass null to restore the default hint. */
+  setHint(hint: string | null): void;
   destroy(): void;
 }
 
@@ -118,17 +120,26 @@ const STYLES = `
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
+    height: var(--ml-height, 36px);
     max-width: 100%;
     margin: 0;
     padding: 0 14px 0 6px;
     border: 0;
-    border-radius: 18px;
-    background: #0f766e;
-    color: #fff;
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-      "Helvetica Neue", Arial, sans-serif;
-    font-size: 13px;
+    border-radius: var(--ml-radius, 18px);
+    background: var(--ml-accent, #0f766e);
+    color: var(--ml-on-accent, #fff);
+    font-family: var(
+      --ml-font-family,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif
+    );
+    font-size: var(--ml-font-size, 13px);
     font-weight: 600;
     line-height: 1;
     letter-spacing: 0.01em;
@@ -146,7 +157,7 @@ const STYLES = `
   }
 
   button:hover {
-    background: #115e59;
+    background: var(--ml-accent-hover, #115e59);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.14),
       0 2px 6px rgba(0, 0, 0, 0.32);
@@ -187,6 +198,9 @@ const STYLES = `
     height: 24px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.16);
+    /* Follows the theme's text colour where color-mix is available, so a dark
+       label on a bright accent does not sit on a white disc. */
+    background: color-mix(in srgb, currentColor 18%, transparent);
   }
 
   .icon svg {
@@ -373,6 +387,8 @@ export function createActionButton({
   } else {
     Object.assign(host.style, {
       position: "absolute",
+      left: "0",
+      top: "0",
       zIndex: "10",
       display: "inline-flex",
       lineHeight: "0",
@@ -502,6 +518,9 @@ export function createActionButton({
       if (next === idleLabel) return;
       idleLabel = next;
       if (state === "idle") render();
+    },
+    setHint(hint: string | null): void {
+      button.title = hint ?? "Shift-click to queue";
     },
     destroy(): void {
       destroyed = true;

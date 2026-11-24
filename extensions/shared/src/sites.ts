@@ -1,3 +1,5 @@
+import type { ButtonTheme } from "./button-theme";
+
 export interface Site {
   id: string;
   name: string;
@@ -5,6 +7,15 @@ export interface Site {
   isVideoLink: (anchor: HTMLAnchorElement) => boolean;
   resolveUrl: (anchor: HTMLAnchorElement) => string | null;
   buttonContainerSelector?: string;
+  /**
+   * Resolves the action row when a selector cannot: sites that render a hidden
+   * copy of the row first (so `querySelector` picks the invisible one).
+   */
+  resolveButtonContainer?: (doc: Document) => HTMLElement | null;
+  /** Site colours and metrics for the injected buttons. */
+  buttonTheme?: ButtonTheme;
+  /** Where thumbnail badges sit. Defaults to bottom-left. */
+  badgeCorner?: "bottom-left" | "top-right";
   /** Cheap CSS prefilter used before scanning all anchors for badges. */
   linkSelector?: string;
   videoIdFromUrl?: (url: string) => string | null;
@@ -20,6 +31,38 @@ const abs = (anchor: HTMLAnchorElement): string => {
     return anchor.getAttribute("href") ?? "";
   }
 };
+
+/** Kick's own pages, which are single-segment paths but are not channels. */
+const KICK_APP_PAGES = new Set([
+  "about",
+  "browse",
+  "categories",
+  "category",
+  "clips",
+  "community",
+  "create",
+  "dashboard",
+  "drops",
+  "events",
+  "following",
+  "guidelines",
+  "help",
+  "leaderboard",
+  "login",
+  "messages",
+  "notifications",
+  "partners",
+  "privacy",
+  "register",
+  "schedule",
+  "search",
+  "settings",
+  "signup",
+  "subscriptions",
+  "terms",
+  "video",
+  "wallet",
+]);
 
 export const SITES: Site[] = [
   {
@@ -167,9 +210,74 @@ export const SITES: Site[] = [
     id: "kick",
     name: "Kick",
     matches: host("kick.com"),
-    isVideoLink: (a) => /kick\.com\/(video|clip)\//.test(abs(a)),
+    // Live channel cards link to /<channel>, so those count too — that is what
+    // the browse grids and category pages are made of. App pages (following,
+    // events, search…) are not channels and must not get a badge.
+    isVideoLink: (a) => {
+      const url = abs(a);
+      if (/kick\.com\/(video|clip)\//.test(url)) return true;
+      try {
+        const parsed = new URL(url);
+        const segment = parsed.pathname.replace(/^\/+|\/+$/g, "");
+        return (
+          segment.length > 0 &&
+          !segment.includes("/") &&
+          !KICK_APP_PAGES.has(segment.toLowerCase())
+        );
+      } catch {
+        return false;
+      }
+    },
     resolveUrl: (a) => abs(a),
-    linkSelector: "a[href*='/video/'], a[href*='/clip/']",
+    // Kick paints its own play chip on the bottom-left of every card, and its
+    // preview player turns into a "Retry" chip in that same spot, so the badge
+    // goes top-right instead of stacking on top of it.
+    badgeCorner: "top-right",
+    // The Follow/Subscribe row under the player. Kick renders a hidden mobile
+    // copy of the row first, so a selector would land on the invisible one and
+    // the button would never show; pick the copy that actually has a size. The
+    // text fallback skips the sidebar, whose "Following" link is also a button.
+    resolveButtonContainer: (doc) => {
+      // Only channel pages carry a player. Without this guard the sidebar's
+      // "Following" button (data-testid="sidebar-following") is a valid text
+      // match on browse and home pages, and the button lands in the nav.
+      if (!doc.querySelector("video")) return null;
+      const sized = (element: Element) =>
+        element.getBoundingClientRect().width > 0;
+      const inSidebar = (element: Element) =>
+        Boolean(element.closest("[data-testid^='sidebar'], nav, aside, ul, ol"));
+      const labelled = [
+        ...doc.querySelectorAll<HTMLElement>(
+          "[data-testid='follow-button'], [data-testid='unfollow-button']",
+        ),
+      ].find((button) => sized(button) && !inSidebar(button));
+      if (labelled) return labelled.parentElement;
+      const textMatch = [...doc.querySelectorAll<HTMLElement>("button")].find(
+        (button) => {
+          const text = (button.textContent ?? "").trim().toLowerCase();
+          return (
+            (text === "follow" ||
+              text === "following" ||
+              text === "unfollow") &&
+            sized(button) &&
+            !inSidebar(button)
+          );
+        },
+      );
+      return textMatch?.parentElement ?? null;
+    },
+    linkSelector: "a[href*='/video/'], a[href*='/clip/'], a[href^='/']",
+    // Only the row's metrics are borrowed — Kick's buttons are 48px tall with
+    // an 8px radius, so ours would look bolted on at 36px in a pill. The colours
+    // stay Media Launcher's.
+    buttonTheme: {
+      radius: "8px",
+      height: "48px",
+      fontSize: "16px",
+      fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+      // The Follow + Subscribe row has no room for the full label.
+      label: "Play",
+    },
   },
   {
     id: "rumble",
@@ -177,6 +285,10 @@ export const SITES: Site[] = [
     matches: host("rumble.com"),
     isVideoLink: (a) => /rumble\.com\/v/.test(abs(a)),
     resolveUrl: (a) => abs(a),
+    // The vote/chat row under the player. Verified unique and flex on
+    // rumble.com/v…/*.html; the rest of the sites below have no stable action
+    // row in the light DOM, so they fall back to the floating pill.
+    buttonContainerSelector: ".media-by-actions-container",
   },
   {
     id: "odysee",

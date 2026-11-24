@@ -3,13 +3,19 @@ import {
   type ActionButtonVariant,
   createActionButton,
 } from "@shared/action-button";
+import { applyButtonTheme } from "@shared/button-theme";
 import { ext } from "@shared/ext";
 import {
   createSaveButton,
   type SaveButton,
   type SaveToggleResult,
 } from "@shared/save-button";
-import { getPageThumbnail, resolveVideoUrl, siteForHost } from "@shared/sites";
+import {
+  getPageThumbnail,
+  resolveVideoUrl,
+  type Site,
+  siteForHost,
+} from "@shared/sites";
 import { getSettings } from "@shared/settings";
 import { WATCH_LATER_CACHE_KEY } from "@shared/storage-keys";
 import { canonicalizeUrl, isPlaylistUrl } from "@shared/url";
@@ -193,9 +199,13 @@ function isShortsPlayerPage(): boolean {
 
 function buttonLabel(): string {
   if (isShortsPlayerPage()) return "Play";
-  return isPlaylistUrl(window.location.href)
-    ? "Play playlist with Media Launcher"
-    : "Play with Media Launcher";
+  if (isPlaylistUrl(window.location.href)) {
+    return "Play playlist with Media Launcher";
+  }
+  // Rows that already hold several buttons (Kick's Follow/Subscribe) cannot
+  // fit the full label, so the site can shorten the visible text; the
+  // accessible name still says what happens.
+  return PAGE_SITE?.buttonTheme?.label ?? "Play with Media Launcher";
 }
 
 function refreshButtonLabel(): void {
@@ -208,7 +218,8 @@ function refreshButtonLabel(): void {
 const MIN_GENERIC_VIDEO_WIDTH = 320;
 const MIN_GENERIC_VIDEO_HEIGHT = 180;
 
-function hasVisibleVideo(): boolean {
+function countVisibleVideos(): number {
+  let count = 0;
   for (const video of document.querySelectorAll<HTMLVideoElement>("video")) {
     if (!video.currentSrc && !video.src && !video.querySelector("source[src]")) {
       continue;
@@ -228,27 +239,57 @@ function hasVisibleVideo(): boolean {
     ) {
       continue;
     }
-    return true;
+    count += 1;
   }
-  return false;
+  return count;
+}
+
+/**
+ * Whether the floating button can send `location.href` and mean it. On a known
+ * site that means the page shows one obvious player; a feed of previews fails
+ * the check because the page URL is not any one of the videos. Unknown sites
+ * keep the old rule — any real video is the best guess available there.
+ */
+function canUseFloatingButton(site: Site | null): boolean {
+  const videos = countVisibleVideos();
+  return site ? videos === 1 : videos > 0;
+}
+
+/** The action row the buttons append to, when the site has one. */
+function findButtonContainer(site: Site | null): HTMLElement | null {
+  if (!site) return null;
+  if (site.resolveButtonContainer) {
+    try {
+      return site.resolveButtonContainer(document);
+    } catch {
+      // A site whose DOM changed must not break the rest of the injection pass.
+      return null;
+    }
+  }
+  if (!site.buttonContainerSelector) return null;
+  return document.querySelector<HTMLElement>(site.buttonContainerSelector);
 }
 
 function injectButton(): void {
   const site = PAGE_SITE;
   const onShorts = isShortsPlayerPage();
-  const containerSelector = onShorts
-    ? SHORTS_CHANNEL_BAR
-    : (site?.buttonContainerSelector ?? null);
-  const container = containerSelector
-    ? document.querySelector<HTMLElement>(containerSelector)
-    : null;
+  const expectsContainer = Boolean(
+    onShorts || site?.buttonContainerSelector || site?.resolveButtonContainer,
+  );
+  const container = onShorts
+    ? document.querySelector<HTMLElement>(SHORTS_CHANNEL_BAR)
+    : findButtonContainer(site);
 
-  if (containerSelector && !container) {
+  if (expectsContainer && !container) {
     // Container not rendered yet — retry on next mutation.
     return;
   }
 
-  const floating = !site && hasVisibleVideo() ? "floating" : null;
+  // Sites that name an action row keep waiting for it. The rest get the
+  // floating pill instead of nothing, as long as the page shows a single
+  // player so the URL we send is the video and not a feed around it.
+  const floating =
+    !expectsContainer && canUseFloatingButton(site) ? "floating" : null;
   if (!container && !floating) {
     btn?.destroy();
     btn = null;
@@ -268,10 +309,18 @@ function injectButton(): void {
     btn = createActionButton({
       variant: targetVariant,
       label: buttonLabel(),
-      ariaLabel: onShorts ? "Play with Media Launcher" : undefined,
+      ariaLabel:
+        onShorts || site?.buttonTheme?.label
+          ? "Play with Media Launcher"
+          : undefined,
       onActivate: async ({ queue }) => {
         const url = window.location.href;
         const result = await relaySendUrl(url, queue);
+        btn?.setHint(
+          result.success || !result.error
+            ? null
+            : `Could not send: ${result.error}`,
+        );
         const videoId = site?.videoIdFromUrl?.(url) ?? null;
         const thumb = site ? getPageThumbnail(document) : null;
         ext.runtime
@@ -288,6 +337,7 @@ function injectButton(): void {
         return result.success;
       },
     });
+    applyButtonTheme(btn.element, site?.buttonTheme);
   }
 
   if (container && btn.element.parentElement !== container) {
@@ -332,19 +382,20 @@ function ensureSaveStatus(): void {
 function injectSaveButton(): void {
   const site = PAGE_SITE;
   const onShorts = isShortsPlayerPage();
-  const containerSelector = onShorts
-    ? SHORTS_CHANNEL_BAR
-    : (site?.buttonContainerSelector ?? null);
-  const container = containerSelector
-    ? document.querySelector<HTMLElement>(containerSelector)
-    : null;
+  const expectsContainer = Boolean(
+    onShorts || site?.buttonContainerSelector || site?.resolveButtonContainer,
+  );
+  const container = onShorts
+    ? document.querySelector<HTMLElement>(SHORTS_CHANNEL_BAR)
+    : findButtonContainer(site);
 
-  if (containerSelector && !container) {
+  if (expectsContainer && !container) {
     // Container not rendered yet — retry on next mutation.
     return;
   }
 
-  const floating = !site && hasVisibleVideo() ? "floating" : null;
+  const floating =
+    !expectsContainer && canUseFloatingButton(site) ? "floating" : null;
   if (!container && !floating) {
     removeSaveButton();
     return;
@@ -383,6 +434,7 @@ function injectSaveButton(): void {
         return result;
       },
     });
+    applyButtonTheme(saveBtn.element, site?.buttonTheme);
   }
 
   if (targetVariant === "floating") {
@@ -507,6 +559,10 @@ interface BadgePlacement {
   button: ActionButton;
   saveButton: SaveButton | null;
   host: HTMLElement;
+  anchor: HTMLAnchorElement;
+  /** Writes the chip positions from rects already measured for this frame. */
+  place: (anchorRect: DOMRect, overlayRect: DOMRect) => void;
+  /** Measures and places this one badge. */
   reposition: () => void;
 }
 
@@ -518,9 +574,18 @@ const FULL_BADGE_SCAN_INTERVAL_MS = 3000;
 let badgeRepositionQueued = false;
 
 function repositionAllBadges(): void {
-  for (const [anchor, placement] of badgePlacements) {
-    if (!anchor.isConnected || !placement.host.isConnected) continue;
-    placement.reposition();
+  const overlayRect = getBadgeOverlay().getBoundingClientRect();
+  const frame: { placement: BadgePlacement; anchorRect: DOMRect }[] = [];
+  // Measure every card before writing a single style: interleaving a rect read
+  // with a style write forces a synchronous layout per badge, which is what
+  // makes scrolling hitch once a grid has a few dozen cards.
+  for (const placement of badgePlacements.values()) {
+    const { anchor, host } = placement;
+    if (!anchor.isConnected || !host.isConnected) continue;
+    frame.push({ placement, anchorRect: anchor.getBoundingClientRect() });
+  }
+  for (const { placement, anchorRect } of frame) {
+    placement.place(anchorRect, overlayRect);
   }
 }
 
@@ -538,6 +603,15 @@ function scheduleBadgeReposition(): void {
 const badgeResizeObserver = new ResizeObserver(scheduleBadgeReposition);
 badgeResizeObserver.observe(document.documentElement);
 window.addEventListener("resize", scheduleBadgeReposition);
+// Scroll does not bubble, but it does capture, so listening on the document in
+// the capture phase also catches pages that scroll inside their own container
+// (Kick among them). Scroll events already fire once per frame, so placing the
+// badges here — rather than waiting for the next animation frame — keeps them
+// pinned to their cards while the page moves.
+document.addEventListener("scroll", repositionAllBadges, {
+  capture: true,
+  passive: true,
+});
 
 // Attach badges only while their thumbnails are near the viewport. Long feeds
 // (YouTube home, search, sidebars) otherwise accumulate thousands of shadow
@@ -571,6 +645,11 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
       const url = resolveVideoUrl(a);
       if (!url) return false;
       const result = await relaySendUrl(url, queue);
+      // A bare "Retry" says nothing about what went wrong; the hint carries the
+      // server's message so the failure can be read without opening DevTools.
+      button.setHint(
+        result.success || !result.error ? null : `Could not send: ${result.error}`,
+      );
       const videoId = getVideoIdFromHref(url);
       ext.runtime
         .sendMessage({
@@ -598,36 +677,48 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
   host.addEventListener("auxclick", stopNavigation);
 
   const overlay = getBadgeOverlay();
-  const reposition = (): void => {
-    const anchorRect = a.getBoundingClientRect();
-    const overlayRect = overlay.getBoundingClientRect();
-    host.style.left = `${
-      Math.round(anchorRect.left - overlayRect.left) + BADGE_INSET
-    }px`;
-    host.style.top = `${
-      Math.round(
+  const topRight = PAGE_SITE?.badgeCorner === "top-right";
+  // Positions are written as transforms: they only touch the compositor, while
+  // left/top would force the overlay to lay out again on every scroll frame.
+  // The right-anchored case pins the chip's right edge with CSS `right` instead,
+  // because the badge widens on hover and a left-pinned box would grow out of
+  // the thumbnail; `right` keeps it inside while it expands leftwards.
+  const place = (anchorRect: DOMRect, overlayRect: DOMRect): void => {
+    if (topRight) {
+      host.style.left = "auto";
+      host.style.right = `${
+        Math.round(overlayRect.right - anchorRect.right) + BADGE_INSET
+      }px`;
+      host.style.transform = `translate3d(0, ${Math.round(
+        anchorRect.top - overlayRect.top + BADGE_INSET,
+      )}px, 0)`;
+    } else {
+      host.style.right = "auto";
+      host.style.transform = `translate3d(${Math.round(
+        anchorRect.left - overlayRect.left + BADGE_INSET,
+      )}px, ${Math.round(
         anchorRect.top -
           overlayRect.top +
           anchorRect.height -
           BADGE_INSET -
           BADGE_HEIGHT,
-      )
-    }px`;
+      )}px, 0)`;
+    }
 
     const save = badgePlacements.get(a)?.saveButton;
     if (save) {
       // Layout shifts can shrink a card below the room needed for both chips.
-      save.element.style.display =
-        anchorRect.height >= MIN_SAVE_BADGE_THUMB_HEIGHT
-          ? "inline-flex"
-          : "none";
-      save.element.style.left = `${
-        Math.round(anchorRect.left - overlayRect.left) + BADGE_INSET
-      }px`;
-      save.element.style.top = `${
-        Math.round(anchorRect.top - overlayRect.top) + BADGE_INSET
-      }px`;
+      const visible = anchorRect.height >= MIN_SAVE_BADGE_THUMB_HEIGHT;
+      save.element.style.display = visible ? "inline-flex" : "none";
+      if (visible) {
+        const x = anchorRect.left - overlayRect.left + BADGE_INSET;
+        const y = anchorRect.top - overlayRect.top + BADGE_INSET;
+        save.element.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+      }
     }
+  };
+  const reposition = (): void => {
+    place(a.getBoundingClientRect(), overlay.getBoundingClientRect());
   };
 
   overlay.appendChild(host);
@@ -637,6 +728,8 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
     button,
     saveButton: null,
     host,
+    anchor: a,
+    place,
     reposition,
   };
   badgePlacements.set(a, placement);

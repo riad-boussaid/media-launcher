@@ -6,6 +6,45 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- The Play and Save buttons now reach sites that have no known action row. Kick's
+  buttons sit inline beside its Follow and Subscribe buttons, sharing their
+  48px height, corner radius and shorter "Play" label so the row reads as one
+  piece while keeping Media Launcher's colours. Kick's live channel cards also
+  carry a play badge — top-right, clear of Kick's own chip — so a stream can be
+  sent from a browse or category grid without opening it, and the page-level
+  button only appears on pages that actually have a player. Rumble's buttons sit
+  beside its vote and chat row, and sites that only expose a plain player —
+  Odysee among them — get a floating pill. Pages showing a feed of previews are
+  skipped, since the page URL there is not any one of the videos. Reddit, X,
+  TikTok and Instagram keep the popup and context menu: their players live in a
+  shadow root or an embedded frame, so there is no stable element to hang the
+  button on.
+- Watch Later rows now say why a saved video cannot play — private, members-only,
+  age-restricted, blocked in your country, removed, or unavailable — instead of
+  failing silently when you press play. The full explanation is on hover, and
+  the Later tab's menu can remove every flagged video at once. The phone remote
+  shows the same label and asks for a second tap before sending a video it knows
+  is unavailable.
+- "Refresh metadata" now reports the reason a video could not be read instead of
+  reporting success when nothing changed.
+
+### Changed
+
+- Metadata lookups read yt-dlp's error output and separate a missing video from a
+  networking or tooling failure. Only the first kind is remembered against the
+  bookmark, so a dropped connection never marks a video as gone.
+
+### Fixed
+
+- Thumbnail badges stayed where they were first drawn when the page scrolled,
+  leaving them floating over the wrong card. They now reposition on scroll as
+  well as on resize — including on sites that scroll inside their own container —
+  and each frame measures every card before writing, so a full grid scrolls
+  without stuttering. A badge that expands on hover also grows back inside its
+  thumbnail instead of spilling over the next one.
+
 ## [1.2.0] - 2026-11-20
 
 ### Added

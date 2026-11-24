@@ -350,3 +350,20 @@ test("restores backup progress and flags into history", () => {
   assert.equal(entry.isShort, true);
   assert.equal(entry.lastPlayedAt, now);
 });
+
+test("flags an unavailable video and clears the flag when it recovers", () => {
+  db.clearWatchLater();
+  const entry = db.addWatchLater(canonical, "A video");
+  assert.equal(entry.availability, "");
+  assert.equal(db.getWatchLater()[0].availabilityLabel, "");
+
+  db.updateWatchLaterEntry(entry.id, { availability: "private" });
+  const flagged = db.getWatchLater()[0];
+  assert.equal(flagged.availability, "private");
+  assert.equal(flagged.availabilityLabel, "Private");
+  assert.ok((flagged.availabilityMessage ?? "").length > 0);
+
+  // A later successful fetch must drop the badge, not leave it stuck.
+  db.updateWatchLaterEntry(entry.id, { availability: "" });
+  assert.equal(db.getWatchLater()[0].availabilityLabel, "");
+});

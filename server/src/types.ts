@@ -35,6 +35,15 @@ export interface WatchLaterEntry {
   /** "live", "upcoming", "post_live", "was_live", "none", or "" if unknown. */
   liveStatus: string;
   isShort: boolean;
+  /**
+   * Why the video can no longer be fetched: "private", "members", "age",
+   * "region", "removed", "unavailable", or "" when it is fine or unchecked.
+   */
+  availability: string;
+  /** Badge text for `availability` ("" when there is nothing to show). */
+  availabilityLabel?: string;
+  /** Full explanation for the badge, e.g. for a tooltip. */
+  availabilityMessage?: string;
   /** Playback progress from history, when the URL has been played. */
   position?: number;
   duration?: number;

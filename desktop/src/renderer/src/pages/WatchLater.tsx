@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AvailabilityBadge } from "../components/AvailabilityBadge";
 import { isLiveLike, LiveBadge } from "../components/LiveBadge";
 import { ShortBadge } from "../components/ShortBadge";
 import { Thumbnail } from "../components/Thumbnail";
@@ -274,6 +275,12 @@ export default function WatchLater({
   );
   const shortCount = useMemo(
     () => items.filter((item) => item.isShort).length,
+    [items],
+  );
+  // Videos the server knows it cannot fetch. Kept separate from the filters so
+  // "remove unavailable" clears every flagged row, not just the visible ones.
+  const unavailableItems = useMemo(
+    () => items.filter((item) => Boolean(item.availability)),
     [items],
   );
   const searched = useMemo(() => {
@@ -657,6 +664,22 @@ export default function WatchLater({
     );
   };
 
+  const handleRemoveUnavailable = () => {
+    const ids = unavailableItems.map((item) => item.id);
+    if (ids.length === 0) return;
+    setPageMenuOpen(false);
+    setMenuId(null);
+    const idSet = new Set(ids);
+    setItems((prev) => prev.filter((entry) => !idSet.has(entry.id)));
+    setSelected(new Set());
+    scheduleDelete(
+      ids,
+      ids.length === 1
+        ? "Removed 1 unavailable video"
+        : `Removed ${ids.length} unavailable videos`,
+    );
+  };
+
   const handleClear = async () => {
     setConfirmingClear(false);
     try {
@@ -688,8 +711,14 @@ export default function WatchLater({
     setRefreshingId(id);
     showToast("Refreshing metadata…");
     try {
-      applyList(await refreshWatchLater(id));
-      showToast("Metadata refreshed");
+      const res = await refreshWatchLater(id);
+      applyList(res.entries);
+      // A refresh that could not read the video is not a success: say why
+      // instead of claiming the metadata was updated.
+      showToast(
+        res.status === "ok" ? "Metadata refreshed" : res.message,
+        res.status === "ok" ? "toast-success" : "toast-error",
+      );
     } catch {
       showToast("Could not refresh metadata", "toast-error");
     } finally {
@@ -998,6 +1027,21 @@ export default function WatchLater({
                   }}
                 />
                 <div className="my-1 h-px bg-border" />
+                {unavailableItems.length > 0 && (
+                  <>
+                    <MenuItem
+                      icon={<AlertIcon />}
+                      label={
+                        unavailableItems.length === 1
+                          ? "Remove 1 unavailable"
+                          : `Remove ${unavailableItems.length} unavailable`
+                      }
+                      hint="Private, removed, or region-locked videos"
+                      onClick={handleRemoveUnavailable}
+                    />
+                    <div className="my-1 h-px bg-border" />
+                  </>
+                )}
                 <MenuItem
                   icon={<TrashIcon />}
                   label="Clear Watch Later"
@@ -1367,6 +1411,12 @@ export default function WatchLater({
                     {item.title || item.url}
                   </button>
                   <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[11.5px] text-muted">
+                    {item.availabilityLabel && (
+                      <AvailabilityBadge
+                        label={item.availabilityLabel}
+                        title={item.availabilityMessage}
+                      />
+                    )}
                     {item.isShort && <ShortBadge isShort url={item.url} />}
                     {item.liveStatus && item.liveStatus !== "none" && (
                       <LiveBadge status={item.liveStatus} />
@@ -1760,6 +1810,16 @@ function TrashIcon({ className }: { className?: string }): JSX.Element {
     <Icon className={className}>
       <polyline points="3 6 5 6 21 6" />
       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </Icon>
+  );
+}
+
+function AlertIcon({ className }: { className?: string }): JSX.Element {
+  return (
+    <Icon className={className}>
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
     </Icon>
   );
 }

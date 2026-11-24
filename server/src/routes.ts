@@ -8,6 +8,7 @@ import {
   issuePairingCodes,
   matchesMasterToken,
 } from "./auth.js";
+import { availabilityMessage } from "./availability.js";
 import {
   addHistory,
   addWatchLater,
@@ -91,8 +92,18 @@ function enrichMetadata(historyId: string, url: string): void {
 function enrichWatchLater(id: string, url: string): void {
   fetchMetadata(url)
     .then((meta) => {
-      if (meta.title || meta.thumbnail || meta.liveStatus) {
-        updateWatchLaterEntry(id, meta);
+      if (meta.fetched) {
+        updateWatchLaterEntry(id, {
+          ...(meta.title ? { title: meta.title } : {}),
+          ...(meta.thumbnail ? { thumbnail: meta.thumbnail } : {}),
+          liveStatus: meta.liveStatus,
+          isShort: meta.isShort,
+          availability: "",
+        });
+      } else if (meta.availability) {
+        // The video is gone or locked, not the network. Remember why so the
+        // row can say so without running yt-dlp again.
+        updateWatchLaterEntry(id, { availability: meta.availability });
       }
     })
     .catch((err) => {
@@ -1205,10 +1216,33 @@ app.post("/watch-later/:id/refresh", async (c) => {
       return c.json({ err: "No such Watch Later item" }, 404);
     }
     const meta = await fetchMetadata(entry.url);
-    if (meta.title || meta.thumbnail || meta.liveStatus || meta.isShort) {
-      updateWatchLaterEntry(entry.id, meta);
+    if (meta.fetched) {
+      updateWatchLaterEntry(entry.id, {
+        ...(meta.title ? { title: meta.title } : {}),
+        ...(meta.thumbnail ? { thumbnail: meta.thumbnail } : {}),
+        liveStatus: meta.liveStatus,
+        isShort: meta.isShort,
+        availability: "",
+      });
+      return c.json({ status: "ok", message: "", entries: getWatchLater() });
     }
-    return c.json(getWatchLater());
+    if (meta.availability) {
+      updateWatchLaterEntry(entry.id, { availability: meta.availability });
+      return c.json({
+        status: "unavailable",
+        availability: meta.availability,
+        message: availabilityMessage(meta.availability),
+        entries: getWatchLater(),
+      });
+    }
+    // Missing yt-dlp, no network, timeout: say so instead of pretending the
+    // video was refreshed when nothing was checked.
+    return c.json({
+      status: "error",
+      availability: entry.availability,
+      message: "Could not check this video — try again later.",
+      entries: getWatchLater(),
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(message);

@@ -486,6 +486,7 @@ export function remoteStyles(): string {
     font-size: 10.5px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .recent-flag { color: var(--warning); font-weight: 650; }
   .recent-progress {
     display: block; height: 2px; margin-top: 3px;
     border-radius: 999px; background: var(--border); overflow: hidden;

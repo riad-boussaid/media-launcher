@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+import { availabilityLabel, availabilityMessage } from "./availability.js";
 import { isLiveLike } from "./live.js";
 import * as schema from "./schema.js";
 import { isShortUrl } from "./shorts.js";
@@ -185,6 +186,11 @@ function migrateAddColumns(sqlite: Database.Database): void {
   if (!watchLaterCols.some((c) => c.name === "is_short")) {
     sqlite.exec(
       "ALTER TABLE watch_later ADD COLUMN is_short INTEGER NOT NULL DEFAULT 0",
+    );
+  }
+  if (!watchLaterCols.some((c) => c.name === "availability")) {
+    sqlite.exec(
+      "ALTER TABLE watch_later ADD COLUMN availability TEXT NOT NULL DEFAULT ''",
     );
   }
   const settingsCols = sqlite.prepare("PRAGMA table_info(settings)").all() as {
@@ -833,37 +839,47 @@ export function getWatchLater(): WatchLaterEntry[] {
     }
   }
 
-  return entries.map((entry) => {
-    const state = progress.get(entry.url);
-    // Playback after saving gives the history row the fresher live status.
-    const liveStatus =
-      state && state.lastPlayedAt > entry.addedAt
-        ? state.liveStatus || entry.liveStatus
-        : entry.liveStatus || state?.liveStatus || "";
-    const isShort = entry.isShort || state?.isShort || false;
-    if (isLiveLike(liveStatus)) {
-      return {
+  return (
+    entries
+      .map((entry) => {
+        const state = progress.get(entry.url);
+        // Playback after saving gives the history row the fresher live status.
+        const liveStatus =
+          state && state.lastPlayedAt > entry.addedAt
+            ? state.liveStatus || entry.liveStatus
+            : entry.liveStatus || state?.liveStatus || "";
+        const isShort = entry.isShort || state?.isShort || false;
+        if (isLiveLike(liveStatus)) {
+          return {
+            ...entry,
+            liveStatus,
+            isShort,
+            position: 0,
+            duration: 0,
+            completed: false,
+            lastPlayedAt: state?.lastPlayedAt ?? 0,
+          };
+        }
+        return state
+          ? { ...entry, ...state, liveStatus, isShort }
+          : {
+              ...entry,
+              liveStatus,
+              isShort,
+              position: 0,
+              duration: 0,
+              completed: false,
+              lastPlayedAt: 0,
+            };
+      })
+      // The badge text is derived here once so the desktop app and the phone
+      // remote can print the same words without their own copy of the mapping.
+      .map((entry) => ({
         ...entry,
-        liveStatus,
-        isShort,
-        position: 0,
-        duration: 0,
-        completed: false,
-        lastPlayedAt: state?.lastPlayedAt ?? 0,
-      };
-    }
-    return state
-      ? { ...entry, ...state, liveStatus, isShort }
-      : {
-          ...entry,
-          liveStatus,
-          isShort,
-          position: 0,
-          duration: 0,
-          completed: false,
-          lastPlayedAt: 0,
-        };
-  });
+        availabilityLabel: availabilityLabel(entry.availability),
+        availabilityMessage: availabilityMessage(entry.availability),
+      }))
+  );
 }
 
 /** Finds a bookmark by any URL form of the same video. */
@@ -922,6 +938,7 @@ export function addWatchLater(
     // Filled in by the metadata lookup the save route starts.
     liveStatus: "",
     isShort: isShortUrl(url),
+    availability: "",
   };
   // New saves go to the top of a manual order as well as the newest-first
   // date sort.
@@ -959,7 +976,10 @@ export function clearWatchLater(): void {
 export function updateWatchLaterEntry(
   id: string,
   partial: Partial<
-    Pick<WatchLaterEntry, "title" | "thumbnail" | "liveStatus" | "isShort">
+    Pick<
+      WatchLaterEntry,
+      "title" | "thumbnail" | "liveStatus" | "isShort" | "availability"
+    >
   >,
 ): void {
   const update: Record<string, string | boolean> = {};
@@ -970,6 +990,11 @@ export function updateWatchLaterEntry(
   }
   // A Short is detected once and never downgraded by a later metadata result.
   if (partial.isShort) update.isShort = true;
+  // "" clears the badge after a successful fetch, so a video that comes back
+  // from private/unlisted stops looking broken.
+  if (partial.availability !== undefined) {
+    update.availability = partial.availability;
+  }
   if (Object.keys(update).length > 0) {
     db.update(schema.watchLater)
       .set(update)

@@ -23,6 +23,20 @@ export interface WatchLaterEntry {
   lastPlayedAt?: number;
   liveStatus?: string;
   isShort?: boolean;
+  /** Why the video can no longer be fetched ("" = fine or unchecked). */
+  availability?: string;
+  /** Badge text for `availability`, derived by the server. */
+  availabilityLabel?: string;
+  /** Full explanation for the badge, derived by the server. */
+  availabilityMessage?: string;
+}
+
+export interface WatchLaterRefreshResult {
+  status: "ok" | "unavailable" | "error";
+  availability?: string;
+  /** Why the refresh failed, ready to show in a toast ("" on success). */
+  message: string;
+  entries: WatchLaterEntry[];
 }
 
 export interface Settings {
@@ -303,7 +317,7 @@ export async function resetWatchLaterProgress(
 
 export async function refreshWatchLater(
   id: string,
-): Promise<WatchLaterEntry[]> {
+): Promise<WatchLaterRefreshResult> {
   return api.watchLater.refresh(id);
 }
 

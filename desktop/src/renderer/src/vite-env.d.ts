@@ -51,6 +51,20 @@ interface WatchLaterEntry {
   lastPlayedAt?: number;
   liveStatus?: string;
   isShort?: boolean;
+  /** Why the video can no longer be fetched ("" = fine or unchecked). */
+  availability?: string;
+  /** Badge text for `availability`, derived by the server. */
+  availabilityLabel?: string;
+  /** Full explanation for the badge, derived by the server. */
+  availabilityMessage?: string;
+}
+
+interface WatchLaterRefreshResult {
+  status: "ok" | "unavailable" | "error";
+  availability?: string;
+  /** Why the refresh failed, ready to show in a toast ("" on success). */
+  message: string;
+  entries: WatchLaterEntry[];
 }
 
 interface WatchLaterTransferResult {
@@ -201,7 +215,7 @@ interface ElectronAPI {
     }>;
     reorder: (ids: string[]) => Promise<WatchLaterEntry[]>;
     unwatch: (id: string) => Promise<WatchLaterEntry[]>;
-    refresh: (id: string) => Promise<WatchLaterEntry[]>;
+    refresh: (id: string) => Promise<WatchLaterRefreshResult>;
     exportFile: () => Promise<WatchLaterTransferResult>;
     importFile: () => Promise<WatchLaterTransferResult>;
   };

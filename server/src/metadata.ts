@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import {
+  classifyAvailability,
+  type AvailabilityReason,
+} from "./availability.js";
 import { getSettings } from "./db.js";
 import { parseLiveStatus } from "./live.js";
 import { isShortMetadata } from "./shorts.js";
@@ -11,6 +15,24 @@ export interface VideoMetadata {
   /** "live", "upcoming", "post_live", "was_live", "none", or "" if unknown. */
   liveStatus: string;
   isShort: boolean;
+  /** True when yt-dlp returned usable JSON for the video. */
+  fetched: boolean;
+  /** Named content problem ("private", "removed", …) or "" when there is none. */
+  availability: AvailabilityReason;
+}
+
+function emptyResult(
+  fetched: boolean,
+  availability: AvailabilityReason = "",
+): VideoMetadata {
+  return {
+    title: "",
+    thumbnail: "",
+    liveStatus: "",
+    isShort: false,
+    fetched,
+    availability,
+  };
 }
 
 // Packaged apps launched from Finder inherit a minimal PATH, so Homebrew
@@ -64,22 +86,29 @@ function runFetchMetadata(
     const proc = spawn(
       ytDlpPath,
       ["--no-playlist", "--no-download", "--print-json", url],
-      { stdio: ["ignore", "pipe", "ignore"], timeout: 15000 },
+      { stdio: ["ignore", "pipe", "pipe"], timeout: 15000 },
     );
 
     let stdout = "";
+    let stderr = "";
     proc.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
+    });
+    proc.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
     });
 
     proc.on("error", (err) => {
       console.error(`[metadata] yt-dlp error: ${err.message}`);
-      resolve({ title: "", thumbnail: "", liveStatus: "", isShort: false });
+      resolve(emptyResult(false));
     });
 
     proc.on("close", (code) => {
       if (code !== 0 || !stdout.trim()) {
-        resolve({ title: "", thumbnail: "", liveStatus: "", isShort: false });
+        // Exit codes don't say why. Private, removed and region-blocked videos
+        // all exit the same way as a DNS failure, so the reason comes from the
+        // message yt-dlp printed.
+        resolve(emptyResult(false, classifyAvailability(stderr)));
         return;
       }
       const lines = stdout
@@ -105,14 +134,21 @@ function runFetchMetadata(
             typeof obj.live_status === "string" ||
             isShort
           ) {
-            resolve({ title, thumbnail, liveStatus, isShort });
+            resolve({
+              title,
+              thumbnail,
+              liveStatus,
+              isShort,
+              fetched: true,
+              availability: "",
+            });
             return;
           }
         } catch {
           // Not JSON (e.g. a warning leaked to stdout) — keep scanning.
         }
       }
-      resolve({ title: "", thumbnail: "", liveStatus: "", isShort: false });
+      resolve(emptyResult(false, classifyAvailability(stderr)));
     });
 
     if (signal) {

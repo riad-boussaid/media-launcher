@@ -44,6 +44,8 @@ export const watchLater = sqliteTable("watch_later", {
   sortOrder: integer("sort_order").notNull().default(0),
   liveStatus: text("live_status").notNull().default(""),
   isShort: integer("is_short", { mode: "boolean" }).notNull().default(false),
+  // Why the video can no longer be fetched ("" = fine or not checked yet).
+  availability: text("availability").notNull().default(""),
 });
 
 export const remoteSessions = sqliteTable("remote_sessions", {

@@ -1483,7 +1483,15 @@ export function remoteClientScript(): string {
             bits.push("Saved " + timeAgo(e.addedAt));
           }
         }
-        meta.textContent = bits.join(" · ");
+        // The reason a video can't play goes first so truncation never hides it.
+        if (e.availabilityLabel) {
+          var flag = document.createElement("span");
+          flag.className = "recent-flag";
+          flag.textContent = e.availabilityLabel;
+          meta.appendChild(flag);
+          meta.appendChild(document.createTextNode(" · "));
+        }
+        meta.appendChild(document.createTextNode(bits.join(" · ")));
         info.appendChild(title);
         info.appendChild(meta);
         var progress = liveLike
@@ -1507,7 +1515,20 @@ export function remoteClientScript(): string {
         }
         play.appendChild(icon);
         play.appendChild(info);
-        play.addEventListener("click", function () { send(e.url, false); });
+        play.addEventListener("click", function () {
+          if (e.availability && play.dataset.armed !== "1") {
+            // Sending it would only open mpv on a video that cannot play. A
+            // second tap still tries, since the stored reason can be stale.
+            play.dataset.armed = "1";
+            showBanner(
+              (e.availabilityLabel || "Unavailable") +
+                " — tap play again to try anyway.",
+              false
+            );
+            return;
+          }
+          send(e.url, false);
+        });
 
         var add = document.createElement("button");
         add.type = "button";
