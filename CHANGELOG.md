@@ -27,13 +27,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   timeline URL. On Shorts the pair sits at the top of the right-hand action rail —
   Play and Watch later with a small caption under each glyph, outside the click
   target, on the same 78px rhythm as the site's own buttons — instead of
-  crowding the channel bar.
-  Rumble's buttons sit
-  beside its vote and chat row, and sites that only expose a plain player —
+  crowding the channel bar. TikTok's video pages get the same pair at the top of
+  their right-hand column, found through the site's data-e2e hooks rather than
+  its classes; on the For You feed the pair takes the free corner above its
+  navigation arrows (the site's rail has no room for two more slots) and follows
+  the video on screen, taking the id from the player wrapper or the row's
+  more-menu and re-checking the Watch later state as the feed moves. Rumble's
+  buttons sit beside its vote and chat row, and sites that only expose a plain player —
   Odysee among them — get a floating pill. Pages showing a feed of previews are
-  skipped, since the page URL there is not any one of the videos. Reddit, X and
-  TikTok keep the popup and context menu: their players live in a shadow root or
-  an embedded frame, so there is no stable element to hang the button on.
+  skipped, since the page URL there is not any one of the videos. Reddit and X
+  keep the popup and context menu: their players live in a shadow root or an
+  embedded frame, so there is no stable element to hang the button on.
 - Watch Later rows now say why a saved video cannot play — private, members-only,
   age-restricted, blocked in your country, removed, or unavailable — instead of
   failing silently when you press play. The full explanation is on hover, and

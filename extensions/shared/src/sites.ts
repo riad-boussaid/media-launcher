@@ -44,6 +44,26 @@ export function climbToActionRow(start: Element): HTMLElement | null {
   return verticalColumn;
 }
 
+/**
+ * TikTok's action column: climb from the like icon to the flex column that also
+ * holds the share icon. Used for both video pages and the feed.
+ */
+function tiktokActionColumn(start: Element): HTMLElement | null {
+  let element: Element | null = start.parentElement;
+  for (let depth = 0; depth < 10 && element; depth += 1) {
+    const style = getComputedStyle(element);
+    if (
+      style.display.includes("flex") &&
+      style.flexDirection === "column" &&
+      element.querySelector('[data-e2e="share-icon"]')
+    ) {
+      return element as HTMLElement;
+    }
+    element = element.parentElement;
+  }
+  return null;
+}
+
 export interface Site {
   id: string;
   name: string;
@@ -71,6 +91,10 @@ export interface Site {
   showThumbnailPlayBadges?: (doc: Document) => boolean;
   /** Where thumbnail badges sit. Defaults to bottom-left. */
   badgeCorner?: "bottom-left" | "top-right";
+  /** Rail overrides for sites whose columns are shorter or denser. */
+  railTheme?: ButtonTheme;
+  /** Height of one rail slot; defaults to the 78px used by YouTube and IG. */
+  railItemHeight?: number;
   /** Cheap CSS prefilter used before scanning all anchors for badges. */
   linkSelector?: string;
   videoIdFromUrl?: (url: string) => string | null;
@@ -251,6 +275,62 @@ export const SITES: Site[] = [
     matches: host("tiktok.com"),
     isVideoLink: (a) => /tiktok\.com\/@[\w.]+\/(video|live)/.test(abs(a)),
     resolveUrl: (a) => abs(a),
+    // The right-hand action column. TikTok labels its controls with data-e2e
+    // hooks rather than aria labels, so find the like icon and climb to the
+    // column that also holds the share icon.
+    resolveButtonContainer: (doc) => {
+      if (!/\/@[^/]+\/video\/\d+/.test(doc.location.pathname)) return null;
+      if (!doc.querySelector("video")) return null;
+      const like = [
+        ...doc.querySelectorAll<HTMLElement>('[data-e2e="like-icon"]'),
+      ].find((icon) => icon.getBoundingClientRect().width > 0);
+      return like ? tiktokActionColumn(like) : null;
+    },
+    // The For You feed keeps one shared action column for the video on screen,
+    // so the button follows the item rather than the page URL.
+    resolveFeedItems: (doc) => {
+      if (!/^\/(foryou)?\/?$/.test(doc.location.pathname)) return [];
+      const height = doc.defaultView?.innerHeight ?? 0;
+      const inView = (element: Element): boolean => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.bottom > 0 && rect.top < height;
+      };
+      // The site's rail starts right under its prev/next arrows, leaving no room
+      // for two more slots; a column of our own in the empty band above them
+      // stays clear of TikTok's controls and of the video.
+      let cluster = doc.getElementById("ml-tiktok-feed-buttons");
+      if (!cluster) {
+        cluster = doc.createElement("div");
+        cluster.id = "ml-tiktok-feed-buttons";
+        cluster.style.cssText =
+          "position:fixed;right:20px;top:20px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:20;";
+        doc.body.appendChild(cluster);
+      }
+      // The id moves around between TikTok's player builds: sometimes it is the
+      // wrapper, sometimes the per-video "more" menu, sometimes absent entirely
+      // (canvas players). Take the first source that yields one.
+      const wrapperId = [...doc.querySelectorAll<HTMLElement>('[id^="xgwrapper-"]')]
+        .find(inView)
+        ?.id.match(/(\d{10,})$/)?.[1];
+      const menuId = [...doc.querySelectorAll<HTMLElement>("[data-more-menu-item-id]")]
+        .find(inView)
+        ?.getAttribute("data-more-menu-item-id");
+      const id = wrapperId ?? menuId;
+      if (!id) return [];
+      // yt-dlp only needs the id, but the author wrapper gives the real handle
+      // instead of whichever commenter's profile link comes first.
+      const author = doc.querySelector<HTMLAnchorElement>(
+        '[data-e2e="cinema-creator-identity"] a[href^="/@"], [data-e2e="video-author-avatar"] a[href^="/@"]',
+      );
+      const handle = author?.getAttribute("href") ?? null;
+      const url = new URL(`${handle ?? "/@_"}/video/${id}`, "https://www.tiktok.com")
+        .href;
+      return [{ container: cluster as HTMLElement, url }];
+    },
+    // TikTok's own tap targets are ~40px with a 24px glyph; match that and
+    // leave room for the caption under each.
+    railTheme: { height: "40px" },
+    railItemHeight: 66,
     linkSelector: "a[href*='/video/']",
   },
   {

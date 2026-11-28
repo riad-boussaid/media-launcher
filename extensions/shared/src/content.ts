@@ -223,7 +223,7 @@ function placeInRail(host: HTMLElement, rail: HTMLElement): void {
   Object.assign(host.style, {
     marginBlock: "0",
     marginLeft: "0",
-    height: `${RAIL_ITEM_HEIGHT}px`,
+    height: `${PAGE_SITE?.railItemHeight ?? RAIL_ITEM_HEIGHT}px`,
   });
   if (host.classList.contains("ml-action-button")) {
     if (rail.firstElementChild !== host) {
@@ -257,8 +257,11 @@ function buttonLabel(): string {
   return PAGE_SITE?.buttonTheme?.label ?? "Play with Media Launcher";
 }
 
+// Rails show a one-word label under the glyph; rows keep the full one.
+let railLayout = false;
+
 function refreshButtonLabel(): void {
-  btn?.setLabel(buttonLabel());
+  btn?.setLabel(railLayout ? "Play" : buttonLabel());
 }
 
 // Many pages ship off-screen / zero-sized <video> elements for widgets and
@@ -361,10 +364,19 @@ function rowMargin(container: HTMLElement): number {
 // Feed pages (a home timeline, a grid) get one button per post instead of a
 // page-level one, keyed by the row it was placed in.
 const feedButtons = new Map<HTMLElement, ActionButton>();
+// The URL each feed button currently sends; feeds can repoint a container.
+const feedUrls = new Map<HTMLElement, string>();
+const feedSaveButtons = new Map<HTMLElement, SaveButton>();
+// Saved state per item, refreshed whenever a shared rail points at a new video.
+const feedSaveState = new Map<HTMLElement, { url: string; saved: boolean }>();
 
 function clearFeedButtons(): void {
   for (const button of feedButtons.values()) button.destroy();
+  for (const button of feedSaveButtons.values()) button.destroy();
   feedButtons.clear();
+  feedUrls.clear();
+  feedSaveButtons.clear();
+  feedSaveState.clear();
 }
 
 function syncFeedButtons(): void {
@@ -374,16 +386,30 @@ function syncFeedButtons(): void {
     return;
   }
 
+  const items = site.resolveFeedItems(document);
   const live = new Set<HTMLElement>();
-  for (const item of site.resolveFeedItems(document)) {
+  for (const item of items) {
     live.add(item.container);
-    if (feedButtons.has(item.container)) continue;
+    // Feeds that reuse one column for the item on screen (TikTok) hand us a new
+    // URL for the same container, so remember it for the click to read.
+    feedUrls.set(item.container, item.url);
+    const existing = feedButtons.get(item.container);
+    if (existing) {
+      const rail = getComputedStyle(item.container).flexDirection === "column";
+      applyButtonTheme(
+        existing.element,
+        rail ? { ...RAIL_BUTTON_THEME, ...site.railTheme } : site.buttonTheme,
+      );
+      continue;
+    }
+    const rail = getComputedStyle(item.container).flexDirection === "column";
     const button = createActionButton({
       variant: "inline",
-      label: site.buttonTheme?.label ?? "Play",
+      label: rail ? "Play" : (site.buttonTheme?.label ?? "Play"),
       ariaLabel: "Play with Media Launcher",
       onActivate: async ({ queue }) => {
-        const result = await relaySendUrl(item.url, queue);
+        const url = feedUrls.get(item.container) ?? item.url;
+        const result = await relaySendUrl(url, queue);
         button.setHint(
           result.success || !result.error
             ? null
@@ -402,9 +428,73 @@ function syncFeedButtons(): void {
         return result.success;
       },
     });
-    applyButtonTheme(button.element, site.buttonTheme);
-    placeInContainer(button.element, item.container);
+    applyButtonTheme(
+      button.element,
+      rail ? { ...RAIL_BUTTON_THEME, ...site.railTheme } : site.buttonTheme,
+    );
+    if (rail) {
+      placeInRail(button.element, item.container);
+    } else {
+      placeInContainer(button.element, item.container);
+    }
     feedButtons.set(item.container, button);
+  }
+
+  // Watch later for each item, following the same URL the play button sends.
+  for (const item of items) {
+    if (!feedButtons.has(item.container)) continue;
+    const rail = getComputedStyle(item.container).flexDirection === "column";
+    let save = feedSaveButtons.get(item.container);
+    if (!save) {
+      const created = createSaveButton({
+        variant: "inline",
+        saved: false,
+        caption: "Watch later",
+        onToggle: async ({ saved: currentlySaved }) => {
+          const url = feedUrls.get(item.container) ?? item.url;
+          const target = !currentlySaved;
+          const result = await relayToggleWatchLater(
+            url,
+            document.title,
+            getPageThumbnail(document),
+            target,
+          );
+          if (result.success) {
+            const current = feedSaveState.get(item.container);
+            if (current && current.url === url) {
+              current.saved = result.saved ?? target;
+            }
+            created.setSaved(result.saved ?? target);
+            rememberSavedUrl(url, result.saved ?? target);
+          }
+          return result;
+        },
+      });
+      applyButtonTheme(
+        created.element,
+        rail ? { ...RAIL_SAVE_THEME, ...site.railTheme } : site.buttonTheme,
+      );
+      if (rail) {
+        placeInRail(created.element, item.container);
+      } else {
+        placeInContainer(created.element, item.container);
+      }
+      feedSaveButtons.set(item.container, created);
+      save = created;
+    }
+
+    // A shared rail hands us a new video: ask the server about this one.
+    const known = feedSaveState.get(item.container);
+    if (!known || known.url !== item.url) {
+      feedSaveState.set(item.container, { url: item.url, saved: false });
+      save.setSaved(false);
+      void relayWatchLaterStatus(item.url).then((saved) => {
+        const current = feedSaveState.get(item.container);
+        if (saved === null || !current || current.url !== item.url) return;
+        current.saved = saved;
+        feedSaveButtons.get(item.container)?.setSaved(saved);
+      });
+    }
   }
 
   // Posts the feed tore down (virtualised lists do this on every scroll) take
@@ -413,6 +503,10 @@ function syncFeedButtons(): void {
     if (!container.isConnected || !live.has(container)) {
       button.destroy();
       feedButtons.delete(container);
+      feedUrls.delete(container);
+      feedSaveButtons.get(container)?.destroy();
+      feedSaveButtons.delete(container);
+      feedSaveState.delete(container);
     }
   }
 }
@@ -437,6 +531,7 @@ function injectButton(): void {
   const rail =
     onShorts ||
     (container ? getComputedStyle(container).flexDirection === "column" : false);
+  railLayout = rail;
 
   // Sites that name an action row keep waiting for it. The rest get the
   // floating pill instead of nothing, as long as the page shows a single
@@ -492,7 +587,10 @@ function injectButton(): void {
     });
   }
   // Re-applied every pass: a page can switch between row and rail layouts.
-  applyButtonTheme(btn.element, rail ? RAIL_BUTTON_THEME : site?.buttonTheme);
+  applyButtonTheme(
+    btn.element,
+    rail ? { ...RAIL_BUTTON_THEME, ...site?.railTheme } : site?.buttonTheme,
+  );
 
   if (rail && container) {
     placeInRail(btn.element, container);
@@ -596,7 +694,10 @@ function injectSaveButton(): void {
       },
     });
   }
-  applyButtonTheme(saveBtn.element, rail ? RAIL_SAVE_THEME : site?.buttonTheme);
+  applyButtonTheme(
+    saveBtn.element,
+    rail ? { ...RAIL_SAVE_THEME, ...site?.railTheme } : site?.buttonTheme,
+  );
 
   if (targetVariant === "floating") {
     saveBtn.element.style.bottom = showPageButton ? "62px" : "16px";
