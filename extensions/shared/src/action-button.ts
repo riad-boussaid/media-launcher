@@ -12,6 +12,8 @@ export interface ActionButtonOptions {
   label: string;
   /** Accessible name when the visible label is abbreviated or collapsed. */
   ariaLabel?: string;
+  /** Idle glyph; defaults to the play triangle. */
+  icon?: Exclude<IconKind, "check" | "alert">;
   /** Returns true when the URL reached the player. */
   onActivate: (options: { queue: boolean }) => Promise<boolean>;
 }
@@ -28,7 +30,7 @@ export interface ActionButton {
 const IDLE_AFTER_SENT_MS = 2500;
 const IDLE_AFTER_ERROR_MS = 6000;
 
-type IconKind = "play" | "check" | "alert";
+type IconKind = "play" | "check" | "alert" | "queue";
 
 // Built with createElementNS: some sites (YouTube among them) enforce Trusted
 // Types, which blocks innerHTML / DOMParser string-to-DOM sinks.
@@ -59,6 +61,21 @@ function createSvgIcon(kind: IconKind): SVGSVGElement {
       "stroke-width": "2",
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
+    });
+  } else if (kind === "queue") {
+    addPath({
+      d: "M2.6 4.2h7.2M2.6 8h5.4M2.6 11.8h5.4",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.6",
+      "stroke-linecap": "round",
+    });
+    addPath({
+      d: "M12.2 6.4v5.6M9.4 9.2h5.6",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.6",
+      "stroke-linecap": "round",
     });
   } else {
     addPath({
@@ -188,6 +205,87 @@ const STYLES = `
 
   button[data-state="error"]:hover {
     background: #991b1b;
+  }
+
+  /* Icon-only: sites whose own controls are bare icons (Instagram). No pill,
+     no tint block — just the glyph in Media Launcher's teal, sized like the
+     site's own icons, with the tap target kept at the row's height. */
+  :host([data-icon-only]) button {
+    width: var(--ml-height, 40px);
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border: 1px solid var(--ml-icon-border, transparent);
+    border-radius: 50%;
+    background: var(--ml-icon-surface, transparent);
+    color: var(--ml-icon-color, #5eead4);
+    box-shadow: none;
+  }
+
+  :host([data-icon-only]) button:hover {
+    background: var(--ml-icon-surface-hover, rgb(94 234 212 / 0.14));
+    box-shadow: none;
+  }
+
+  :host([data-icon-only]) .icon {
+    width: 24px;
+    height: 24px;
+    background: transparent;
+  }
+
+  :host([data-icon-only]) .icon svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  :host([data-icon-only]) .label {
+    display: none;
+  }
+
+  /* The caption is a sibling of the button, not part of it: the click target
+     stays the glyph and the text reads like the site's own count labels. */
+  .caption {
+    display: none;
+    /* The host resets to initial colour, so the caption cannot inherit from
+       the button; keep it in the accent the glyph uses. The translucent chip
+       keeps it legible over the video, like the site's own overlay labels. */
+    color: var(--ml-caption-color, #5eead4);
+    max-width: calc(var(--ml-height, 48px) + 24px);
+    margin-top: 5px;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  :host([data-caption]) .caption {
+    display: block;
+  }
+
+  :host([data-icon-only]) button[data-state="sending"] {
+    background: rgb(94 234 212 / 0.18);
+    color: #ccfbf1;
+    cursor: progress;
+  }
+
+  :host([data-icon-only]) button[data-state="sent"] {
+    background: transparent;
+    color: #34d399;
+    cursor: default;
+  }
+
+  :host([data-icon-only]) button[data-state="error"] {
+    background: transparent;
+    color: #f87171;
+  }
+
+  :host([data-icon-only]) button[data-state="error"]:hover {
+    background: rgb(248 113 113 / 0.14);
   }
 
   .icon {
@@ -357,6 +455,7 @@ export function createActionButton({
   variant,
   label,
   ariaLabel,
+  icon: idleIcon = "play",
   onActivate,
 }: ActionButtonOptions): ActionButton {
   const host = document.createElement("span");
@@ -370,6 +469,9 @@ export function createActionButton({
     Object.assign(host.style, {
       display: "inline-flex",
       alignItems: "center",
+      // Keeps the host its natural height inside flex rows that stretch their
+      // children; otherwise it becomes a tall invisible box over the page.
+      alignSelf: "center",
       flex: "0 0 auto",
       marginLeft: "8px",
       lineHeight: "0",
@@ -409,12 +511,18 @@ export function createActionButton({
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.state = "idle";
-  button.title = "Shift-click to queue";
+  button.title = ariaLabel
+    ? `${ariaLabel} (shift-click to queue)`
+    : "Shift-click to queue";
   if (ariaLabel) button.setAttribute("aria-label", ariaLabel);
 
   const icon = document.createElement("span");
   icon.className = "icon";
   icon.setAttribute("aria-hidden", "true");
+
+  const captionEl = document.createElement("span");
+  captionEl.className = "caption";
+  captionEl.setAttribute("aria-hidden", "true");
 
   const labelEl = document.createElement("span");
   labelEl.className = "label";
@@ -425,7 +533,7 @@ export function createActionButton({
   statusEl.setAttribute("aria-live", "polite");
 
   button.append(icon, labelEl, statusEl);
-  shadow.append(button);
+  shadow.append(button, captionEl);
 
   let state: ActionButtonState = "idle";
   let idleLabel = label;
@@ -454,9 +562,10 @@ export function createActionButton({
     } else if (state === "error") {
       icon.replaceChildren(createSvgIcon("alert"));
     } else {
-      icon.replaceChildren(createSvgIcon("play"));
+      icon.replaceChildren(createSvgIcon(idleIcon));
     }
 
+    captionEl.textContent = idleLabel;
     const sentLabel = wasQueued ? "Queued" : stateLabels.sent;
     labelEl.textContent =
       state === "idle"

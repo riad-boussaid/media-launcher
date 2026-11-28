@@ -26,6 +26,21 @@ export interface ButtonTheme {
    * accessible name still spells out what the button does.
    */
   label?: string;
+  /**
+   * Draw the button as a bare icon instead of a labelled pill, for sites whose
+   * own controls are icon-only rows (Instagram). The label becomes the tooltip
+   * and accessible name.
+   */
+  iconOnly?: boolean;
+  /** With `iconOnly`, print the label under the glyph, as count labels are. */
+  caption?: boolean;
+  /** Background disc behind an `iconOnly` glyph; default is none. */
+  iconSurface?: string;
+  iconSurfaceHover?: string;
+  /** Glyph colour inside the disc; defaults to the accent. */
+  iconColor?: string;
+  /** Disc outline; defaults to none. */
+  iconBorder?: string;
 }
 
 const STYLE_VARS: Partial<Record<keyof ButtonTheme, string>> = {
@@ -39,6 +54,10 @@ const STYLE_VARS: Partial<Record<keyof ButtonTheme, string>> = {
   savedSurface: "--ml-saved-surface",
   savedBorder: "--ml-saved-border",
   savedColor: "--ml-saved-color",
+  iconSurface: "--ml-icon-surface",
+  iconSurfaceHover: "--ml-icon-surface-hover",
+  iconColor: "--ml-icon-color",
+  iconBorder: "--ml-icon-border",
   radius: "--ml-radius",
   height: "--ml-height",
   fontSize: "--ml-font-size",
@@ -51,8 +70,20 @@ export function applyButtonTheme(
   theme: ButtonTheme | undefined,
 ): void {
   if (!theme) return;
+  // The icon-only shape is a structural switch, not a colour, so it travels as
+  // an attribute the button stylesheets can select on.
+  if (theme.iconOnly) host.setAttribute("data-icon-only", "");
+  if (theme.caption) {
+    host.setAttribute("data-caption", "");
+    // Inline styles, because the host's layout is set inline by the variant.
+    host.style.flexDirection = "column";
+    host.style.alignItems = "center";
+    host.style.justifyContent = "flex-start";
+  }
   for (const [key, property] of Object.entries(STYLE_VARS)) {
     const value = theme[key as keyof ButtonTheme];
-    if (property && value) host.style.setProperty(property, value);
+    if (property && typeof value === "string" && value) {
+      host.style.setProperty(property, value);
+    }
   }
 }

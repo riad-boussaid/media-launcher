@@ -191,7 +191,56 @@ function clearThumbnailBadges(): void {
   lastFullBadgeScan = 0;
 }
 
-const SHORTS_CHANNEL_BAR = "yt-reel-channel-bar-view-model";
+// Shorts stack their like/comment/share buttons in a column on the right; our
+// buttons join the top of that rail rather than the channel bar, where they
+// crowded the subscribe button.
+const SHORTS_ACTION_RAIL = "reel-action-bar-view-model";
+// Each rail item is a 48px glyph slot with a caption band under it, so items
+// sit about 78px apart. Ours keeps the slot and uses the band for its caption.
+const RAIL_ITEM_HEIGHT = 78;
+// Rails stack their controls as icon + caption. Same surfaces as the watch
+// page's pills: solid teal for Play, the dark outlined chip for Watch later.
+const RAIL_BUTTON_THEME = {
+  height: "48px",
+  label: "Play",
+  iconOnly: true,
+  caption: true,
+  iconSurface: "#0f766e",
+  iconSurfaceHover: "#115e59",
+  iconColor: "#ffffff",
+};
+const RAIL_SAVE_THEME = {
+  ...RAIL_BUTTON_THEME,
+  label: "Watch later",
+  iconSurface: "rgba(15, 23, 42, 0.9)",
+  iconSurfaceHover: "rgba(15, 23, 42, 0.98)",
+  iconColor: "#f0fdfa",
+  iconBorder: "rgba(94, 234, 212, 0.38)",
+};
+
+/** Puts a button at the top of a vertical rail, Play before Save. */
+function placeInRail(host: HTMLElement, rail: HTMLElement): void {
+  Object.assign(host.style, {
+    marginBlock: "0",
+    marginLeft: "0",
+    height: `${RAIL_ITEM_HEIGHT}px`,
+  });
+  if (host.classList.contains("ml-action-button")) {
+    if (rail.firstElementChild !== host) {
+      rail.insertBefore(host, rail.firstElementChild);
+    }
+    return;
+  }
+  // Save follows Play, so the pair reads top to bottom in rail order.
+  const play = rail.querySelector<HTMLElement>(".ml-action-button");
+  if (play) {
+    if (host.previousElementSibling !== play) {
+      rail.insertBefore(host, play.nextElementSibling);
+    }
+    return;
+  }
+  rail.insertBefore(host, rail.firstElementChild);
+}
 
 function isShortsPlayerPage(): boolean {
   return PAGE_SITE?.id === "youtube" && location.pathname.startsWith("/shorts/");
@@ -270,6 +319,104 @@ function findButtonContainer(site: Site | null): HTMLElement | null {
   return document.querySelector<HTMLElement>(site.buttonContainerSelector);
 }
 
+/**
+ * Adds the button to its row. Vertical action columns can end with the track
+ * artwork (Instagram's reels viewer does), which is not an action control; the
+ * button goes before it so it stays with the icons instead of trailing them.
+ */
+function placeInContainer(host: HTMLElement, container: HTMLElement): void {
+  const stacked = getComputedStyle(container).flexDirection === "column";
+  // A column spaces its icons out; without the same breathing room the injected
+  // buttons look glued together. A row already has its own rhythm, so borrow the
+  // gap it uses between its last two items instead of adding our own on top.
+  host.style.marginBlock = stacked ? "10px" : "";
+  host.style.marginLeft = stacked ? "0" : `${rowMargin(container)}px`;
+  if (host.parentElement === container) return;
+  const last = container.lastElementChild;
+  if (
+    last !== null &&
+    last !== host &&
+    stacked &&
+    !last.matches('button, [role="button"]')
+  ) {
+    container.insertBefore(host, last);
+    return;
+  }
+  container.appendChild(host);
+}
+
+/**
+ * Left margin for our button in a row. Rows that space their items with a CSS
+ * gap already give us the same gap, so adding a margin would double it. Rows
+ * that space items with their own margins or padding give us nothing, so we
+ * supply the margin ourselves. Measuring sibling rects cannot tell the two
+ * apart — padded items touch while still looking spaced.
+ */
+function rowMargin(container: HTMLElement): number {
+  const style = getComputedStyle(container);
+  const gap = Number.parseFloat(style.columnGap || style.gap || "0");
+  return Number.isFinite(gap) && gap > 0 ? 0 : 8;
+}
+
+// Feed pages (a home timeline, a grid) get one button per post instead of a
+// page-level one, keyed by the row it was placed in.
+const feedButtons = new Map<HTMLElement, ActionButton>();
+
+function clearFeedButtons(): void {
+  for (const button of feedButtons.values()) button.destroy();
+  feedButtons.clear();
+}
+
+function syncFeedButtons(): void {
+  const site = PAGE_SITE;
+  if (!site?.resolveFeedItems) {
+    if (feedButtons.size > 0) clearFeedButtons();
+    return;
+  }
+
+  const live = new Set<HTMLElement>();
+  for (const item of site.resolveFeedItems(document)) {
+    live.add(item.container);
+    if (feedButtons.has(item.container)) continue;
+    const button = createActionButton({
+      variant: "inline",
+      label: site.buttonTheme?.label ?? "Play",
+      ariaLabel: "Play with Media Launcher",
+      onActivate: async ({ queue }) => {
+        const result = await relaySendUrl(item.url, queue);
+        button.setHint(
+          result.success || !result.error
+            ? null
+            : `Could not send: ${result.error}`,
+        );
+        ext.runtime
+          .sendMessage({
+            type: "notify",
+            success: result.success,
+            error: result.error,
+            queued: queue,
+            queuedCount: result.queuedCount,
+            thumbnailUrl: getPageThumbnail(document) ?? undefined,
+          })
+          .catch(() => {});
+        return result.success;
+      },
+    });
+    applyButtonTheme(button.element, site.buttonTheme);
+    placeInContainer(button.element, item.container);
+    feedButtons.set(item.container, button);
+  }
+
+  // Posts the feed tore down (virtualised lists do this on every scroll) take
+  // their buttons with them.
+  for (const [container, button] of feedButtons) {
+    if (!container.isConnected || !live.has(container)) {
+      button.destroy();
+      feedButtons.delete(container);
+    }
+  }
+}
+
 function injectButton(): void {
   const site = PAGE_SITE;
   const onShorts = isShortsPlayerPage();
@@ -277,13 +424,19 @@ function injectButton(): void {
     onShorts || site?.buttonContainerSelector || site?.resolveButtonContainer,
   );
   const container = onShorts
-    ? document.querySelector<HTMLElement>(SHORTS_CHANNEL_BAR)
+    ? document.querySelector<HTMLElement>(SHORTS_ACTION_RAIL)
     : findButtonContainer(site);
 
   if (expectsContainer && !container) {
     // Container not rendered yet — retry on next mutation.
     return;
   }
+
+  // A vertical rail gets the icon + caption treatment; a horizontal row keeps
+  // the site's own pill or icon look.
+  const rail =
+    onShorts ||
+    (container ? getComputedStyle(container).flexDirection === "column" : false);
 
   // Sites that name an action row keep waiting for it. The rest get the
   // floating pill instead of nothing, as long as the page shows a single
@@ -337,11 +490,14 @@ function injectButton(): void {
         return result.success;
       },
     });
-    applyButtonTheme(btn.element, site?.buttonTheme);
   }
+  // Re-applied every pass: a page can switch between row and rail layouts.
+  applyButtonTheme(btn.element, rail ? RAIL_BUTTON_THEME : site?.buttonTheme);
 
-  if (container && btn.element.parentElement !== container) {
-    container.appendChild(btn.element);
+  if (rail && container) {
+    placeInRail(btn.element, container);
+  } else if (container && btn.element.parentElement !== container) {
+    placeInContainer(btn.element, container);
   } else if (targetVariant === "floating" && !btn.element.isConnected) {
     document.body.appendChild(btn.element);
   }
@@ -386,13 +542,17 @@ function injectSaveButton(): void {
     onShorts || site?.buttonContainerSelector || site?.resolveButtonContainer,
   );
   const container = onShorts
-    ? document.querySelector<HTMLElement>(SHORTS_CHANNEL_BAR)
+    ? document.querySelector<HTMLElement>(SHORTS_ACTION_RAIL)
     : findButtonContainer(site);
 
   if (expectsContainer && !container) {
     // Container not rendered yet — retry on next mutation.
     return;
   }
+
+  const rail =
+    onShorts ||
+    (container ? getComputedStyle(container).flexDirection === "column" : false);
 
   const floating =
     !expectsContainer && canUseFloatingButton(site) ? "floating" : null;
@@ -414,6 +574,7 @@ function injectSaveButton(): void {
     saveBtn = createSaveButton({
       variant: targetVariant,
       saved: pageSaved,
+      caption: onShorts ? "Watch later" : undefined,
       onToggle: async ({ saved: currentlySaved }) => {
         const url = location.href;
         const target = !currentlySaved;
@@ -434,15 +595,17 @@ function injectSaveButton(): void {
         return result;
       },
     });
-    applyButtonTheme(saveBtn.element, site?.buttonTheme);
   }
+  applyButtonTheme(saveBtn.element, rail ? RAIL_SAVE_THEME : site?.buttonTheme);
 
   if (targetVariant === "floating") {
     saveBtn.element.style.bottom = showPageButton ? "62px" : "16px";
   }
 
-  if (container && saveBtn.element.parentElement !== container) {
-    container.appendChild(saveBtn.element);
+  if (rail && container) {
+    placeInRail(saveBtn.element, container);
+  } else if (container && saveBtn.element.parentElement !== container) {
+    placeInContainer(saveBtn.element, container);
   } else if (targetVariant === "floating" && !saveBtn.element.isConnected) {
     document.body.appendChild(saveBtn.element);
   }
@@ -603,15 +766,37 @@ function scheduleBadgeReposition(): void {
 const badgeResizeObserver = new ResizeObserver(scheduleBadgeReposition);
 badgeResizeObserver.observe(document.documentElement);
 window.addEventListener("resize", scheduleBadgeReposition);
+let relocationQueued = false;
+
+function scheduleButtonRelocation(): void {
+  if (relocationQueued) return;
+  relocationQueued = true;
+  requestAnimationFrame(() => {
+    relocationQueued = false;
+    if (!uiReady) return;
+    if (showPageButton) {
+      injectButton();
+      syncFeedButtons();
+    }
+    if (showSaveButton) injectSaveButton();
+  });
+}
+
 // Scroll does not bubble, but it does capture, so listening on the document in
 // the capture phase also catches pages that scroll inside their own container
 // (Kick among them). Scroll events already fire once per frame, so placing the
 // badges here — rather than waiting for the next animation frame — keeps them
 // pinned to their cards while the page moves.
-document.addEventListener("scroll", repositionAllBadges, {
-  capture: true,
-  passive: true,
-});
+document.addEventListener(
+  "scroll",
+  () => {
+    repositionAllBadges();
+    // Feeds that swap content without a mutation under our feet (the reels
+    // viewer) still need the page button to follow the item now on screen.
+    scheduleButtonRelocation();
+  },
+  { capture: true, passive: true },
+);
 
 // Attach badges only while their thumbnails are near the viewport. Long feeds
 // (YouTube home, search, sidebars) otherwise accumulate thousands of shadow
@@ -634,6 +819,9 @@ const badgeObserver = new IntersectionObserver(
 
 function attachThumbnailButton(a: HTMLAnchorElement): void {
   if (!showThumbButtons) return;
+  // A page that injects a button per post already has a play control on the
+  // card; a second one over the media just duplicates it.
+  if (PAGE_SITE?.showThumbnailPlayBadges?.(document) === false) return;
   if (badgePlacements.has(a)) return;
   if (!hasThumbnailImage(a)) return;
 
@@ -983,8 +1171,10 @@ function runInjectors(): void {
 
   if (showPageButton) {
     injectButton();
+    syncFeedButtons();
   } else {
     removeMainButton();
+    clearFeedButtons();
   }
 
   if (showSaveButton) {

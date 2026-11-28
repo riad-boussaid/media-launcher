@@ -1,5 +1,49 @@
 import type { ButtonTheme } from "./button-theme";
 
+/** A post in a list, with the row its button belongs in and the URL it sends. */
+export interface FeedItem {
+  container: HTMLElement;
+  url: string;
+}
+
+/**
+ * Climbs from a site's "like" icon to the row (or column) that holds its
+ * actions. Shared by the single-post button and the per-post feed buttons.
+ */
+export function climbToActionRow(start: Element): HTMLElement | null {
+  let element: Element | null =
+    start.closest('[role="button"]') ?? start.parentElement;
+  let verticalColumn: HTMLElement | null = null;
+  for (let depth = 0; depth < 12 && element; depth += 1) {
+    const style = getComputedStyle(element);
+    const hasShare = Boolean(element.querySelector('svg[aria-label*="Share"]'));
+    if (
+      style.display.includes("flex") &&
+      style.flexDirection === "row" &&
+      hasShare &&
+      // The reels viewer wraps the player and the action column in one row; an
+      // action row never contains the video itself.
+      !element.querySelector("video")
+    ) {
+      return element as HTMLElement;
+    }
+    // When the actions are a vertical column (the full-screen reels viewer),
+    // the column is the only stable anchor: the author row above the caption
+    // moves with the reel and disappears on your own posts.
+    if (
+      !verticalColumn &&
+      style.display.includes("flex") &&
+      style.flexDirection === "column" &&
+      hasShare &&
+      element.children.length > 1
+    ) {
+      verticalColumn = element as HTMLElement;
+    }
+    element = element.parentElement;
+  }
+  return verticalColumn;
+}
+
 export interface Site {
   id: string;
   name: string;
@@ -14,6 +58,17 @@ export interface Site {
   resolveButtonContainer?: (doc: Document) => HTMLElement | null;
   /** Site colours and metrics for the injected buttons. */
   buttonTheme?: ButtonTheme;
+  /**
+   * Pages that list many posts (a feed, a grid) return one item per post so
+   * each gets its own button; a page-level button cannot know which post the
+   * user means there.
+   */
+  resolveFeedItems?: (doc: Document) => FeedItem[];
+  /**
+   * Whether thumbnail play badges make sense here. Feeds that already get a
+   * button per post return false, so a post never carries two play controls.
+   */
+  showThumbnailPlayBadges?: (doc: Document) => boolean;
   /** Where thumbnail badges sit. Defaults to bottom-left. */
   badgeCorner?: "bottom-left" | "top-right";
   /** Cheap CSS prefilter used before scanning all anchors for badges. */
@@ -204,6 +259,72 @@ export const SITES: Site[] = [
     matches: host("instagram.com"),
     isVideoLink: (a) => /instagram\.com\/(reel|p|tv)\//.test(abs(a)),
     resolveUrl: (a) => abs(a),
+    // Instagram's classes are generated per build, so the like/comment/share
+    // row is found by climbing from the one icon it always labels.
+    resolveButtonContainer: (doc) => {
+      // Links keep the poster's name (/instagram/reel/<code>/), so match the
+      // marker anywhere in the path rather than at the start.
+      if (!/\/(p|reel|reels|tv)\//.test(doc.location.pathname)) return null;
+      if (!doc.querySelector("video")) return null;
+      const inView = (element: Element): boolean => {
+        const rect = element.getBoundingClientRect();
+        const height = doc.defaultView?.innerHeight ?? rect.height;
+        return rect.width > 0 && rect.bottom > 0 && rect.top < height;
+      };
+      // The reels feed keeps the previous reels mounted, so the first match is
+      // often the one you already scrolled past; take the one on screen.
+      const like = [
+        ...doc.querySelectorAll<SVGElement>(
+          'svg[aria-label="Like"], svg[aria-label="Unlike"]',
+        ),
+      ].find(inView);
+      return like ? climbToActionRow(like) : null;
+    },
+    // Home and explore list many posts, so each one gets its own button that
+    // sends that post's permalink rather than the page URL.
+    resolveFeedItems: (doc) => {
+      if (!/^\/(explore\/?)?$/.test(doc.location.pathname)) return [];
+      const origin = doc.defaultView?.location.origin ?? "https://www.instagram.com";
+      const items: FeedItem[] = [];
+      for (const article of doc.querySelectorAll("article")) {
+        // A photo post has nothing to play, and the video element of a carousel
+        // appears late; the injector re-runs, so it lands on a later pass.
+        if (!article.querySelector("video")) continue;
+        const link = [
+          ...article.querySelectorAll<HTMLAnchorElement>(
+            'a[href*="/p/"], a[href*="/reel/"], a[href*="/tv/"]',
+          ),
+        ].find((anchor) => {
+          const href = anchor.getAttribute("href") ?? "";
+          return !/\/(liked_by|comments?|embed)\//.test(href);
+        });
+        if (!link) continue;
+        const row = article.querySelector<SVGElement>(
+          'svg[aria-label="Like"], svg[aria-label="Unlike"]',
+        );
+        const container = row ? climbToActionRow(row) : null;
+        if (!container) continue;
+        items.push({
+          container,
+          url: new URL(link.getAttribute("href") ?? "", origin).href,
+        });
+      }
+      return items;
+    },
+    // The home feed gets one icon per post's action row, so the badge over the
+    // media would be a second play control for the same post. Explore's grid
+    // has no action rows, so it keeps the badges.
+    showThumbnailPlayBadges: (doc) => doc.location.pathname !== "/",
+    // Instagram's own controls are bare icons, so ours drop the pill and the
+    // label and become a square icon in Media Launcher's teal. The label still
+    // serves as the tooltip and accessible name.
+    buttonTheme: {
+      radius: "8px",
+      height: "40px",
+      fontSize: "14px",
+      label: "Play",
+      iconOnly: true,
+    },
     linkSelector: "a[href*='/reel/'], a[href*='/p/'], a[href*='/tv/']",
   },
   {

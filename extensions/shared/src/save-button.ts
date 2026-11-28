@@ -13,6 +13,8 @@ export interface SaveToggleResult {
 export interface SaveButtonOptions {
   variant: SaveButtonVariant;
   saved: boolean;
+  /** Text printed under the glyph when the host carries a caption. */
+  caption?: string;
   /** Receives the state currently shown, so callers can act on the target. */
   onToggle: (current: { saved: boolean }) => Promise<SaveToggleResult>;
 }
@@ -116,6 +118,78 @@ const STYLES = `
 
   button[data-state="error"]:hover {
     background: #991b1b;
+  }
+
+  /* Icon-only: matches sites whose own controls are bare icons (Instagram).
+     The bookmark carries the state: outline when unsaved, filled when saved. */
+  :host([data-icon-only]) button {
+    width: var(--ml-height, 40px);
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border: 1px solid var(--ml-icon-border, transparent);
+    border-radius: 50%;
+    background: var(--ml-icon-surface, transparent);
+    color: var(--ml-icon-color, #5eead4);
+    box-shadow: none;
+  }
+
+  :host([data-icon-only]) button:hover {
+    background: var(--ml-icon-surface-hover, rgb(94 234 212 / 0.14));
+    border-color: var(--ml-icon-border, transparent);
+    box-shadow: none;
+  }
+
+  :host([data-icon-only]) .icon {
+    width: 24px;
+    height: 24px;
+    background: transparent;
+  }
+
+  :host([data-icon-only]) .icon svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  :host([data-icon-only]) .label {
+    display: none;
+  }
+
+  .caption {
+    display: none;
+    max-width: calc(var(--ml-height, 48px) + 24px);
+    margin-top: 5px;
+    overflow: hidden;
+    color: var(--ml-caption-color, #5eead4);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  :host([data-caption]) .caption {
+    display: block;
+  }
+
+
+
+  :host([data-icon-only]) button[data-saved="true"] {
+    background: transparent;
+    border: 0;
+    color: #5eead4;
+  }
+
+  :host([data-icon-only]) button[data-saved="true"]:hover {
+    background: rgb(94 234 212 / 0.14);
+  }
+
+  :host([data-icon-only]) button[data-state="error"] {
+    background: transparent;
+    color: #f87171;
   }
 
   .icon {
@@ -344,6 +418,7 @@ function createSpinner(): HTMLSpanElement {
 export function createSaveButton({
   variant,
   saved: initialSaved,
+  caption = "Watch later",
   onToggle,
 }: SaveButtonOptions): SaveButton {
   const host = document.createElement("span");
@@ -402,8 +477,13 @@ export function createSaveButton({
   statusEl.setAttribute("role", "status");
   statusEl.setAttribute("aria-live", "polite");
 
+  const captionEl = document.createElement("span");
+  captionEl.className = "caption";
+  captionEl.setAttribute("aria-hidden", "true");
+  captionEl.textContent = caption;
+
   button.append(icon, labelEl, statusEl);
-  shadow.append(button);
+  shadow.append(button, captionEl);
 
   let saved = initialSaved;
   let state: SaveButtonState = "idle";

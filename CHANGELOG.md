@@ -14,13 +14,26 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   piece while keeping Media Launcher's colours. Kick's live channel cards also
   carry a play badge — top-right, clear of Kick's own chip — so a stream can be
   sent from a browse or category grid without opening it, and the page-level
-  button only appears on pages that actually have a player. Rumble's buttons sit
+  button only appears on pages that actually have a player. Instagram's post and
+  reel pages get the pair inline in the like/comment/share row, found by
+  climbing from the icon it always labels rather than by its generated class
+  names; in the full-screen reels viewer, where those actions stack in a narrow
+  column, the pair joins the icon stack above the track-artwork link. Because
+  Instagram's own controls are bare icons, ours drop the pill there: 40px
+  icon-only buttons in Media Launcher's teal, spaced like the site's own icons,
+  with the label kept as the tooltip and accessible name. Scrolling the reels
+  feed moves the pair to the reel now on screen, and on the home feed each post
+  gets its own play icon in its action row so it sends that post rather than the
+  timeline URL. On Shorts the pair sits at the top of the right-hand action rail —
+  Play and Watch later with a small caption under each glyph, outside the click
+  target, on the same 78px rhythm as the site's own buttons — instead of
+  crowding the channel bar.
+  Rumble's buttons sit
   beside its vote and chat row, and sites that only expose a plain player —
   Odysee among them — get a floating pill. Pages showing a feed of previews are
-  skipped, since the page URL there is not any one of the videos. Reddit, X,
-  TikTok and Instagram keep the popup and context menu: their players live in a
-  shadow root or an embedded frame, so there is no stable element to hang the
-  button on.
+  skipped, since the page URL there is not any one of the videos. Reddit, X and
+  TikTok keep the popup and context menu: their players live in a shadow root or
+  an embedded frame, so there is no stable element to hang the button on.
 - Watch Later rows now say why a saved video cannot play — private, members-only,
   age-restricted, blocked in your country, removed, or unavailable — instead of
   failing silently when you press play. The full explanation is on hover, and
