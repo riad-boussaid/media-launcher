@@ -18,7 +18,7 @@ go-server/
 desktop-old/
 .pnpm-store/
 .server-staging/
-data/
+/server/data/
 artifacts/
 release-notes.md
 

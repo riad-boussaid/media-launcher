@@ -11,6 +11,8 @@ const installGuide = `${repo}/blob/main/docs/installing.md`;
 const verifyGuide = `${installGuide}#verifying-a-release`;
 const signingGuide = `${installGuide}#free-signing-options`;
 const amoListing = "https://addons.mozilla.org/firefox/addon/media-launcher/";
+const edgeListing =
+  "https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib";
 const developmentGuide = `${repo}#development`;
 
 const quickStart = [
@@ -24,7 +26,7 @@ const quickStart = [
   },
   {
     title: "Add the extension",
-    body: "Firefox from AMO, Chromium browsers from the release ZIP.",
+    body: "Firefox from AMO, Edge from the Edge Add-ons store, Chrome and Brave from the release ZIP.",
   },
   {
     title: "Connect them",
@@ -213,8 +215,9 @@ const platforms = [
           <h2 class="section-title">Then connect the browser.</h2>
           <p class="section-lead">
             The extension needs the desktop app running. Firefox installs from
-            AMO; Chromium browsers install from the release ZIP because the
-            Chrome Web Store charges a registration fee.
+            AMO and Edge from the Edge Add-ons store; both update automatically.
+            Chrome and Brave install from the release ZIP because the Chrome Web
+            Store charges a registration fee.
           </p>
         </div>
 
@@ -230,17 +233,19 @@ const platforms = [
               </div>
               <a
                 class="button button-primary button-small"
-                href={releases}
+                href={edgeListing}
                 rel="noopener"
               >
-                Get the ZIP
-                <Icon name="download" size={13} />
+                Install on Edge
+                <Icon name="arrow" size={13} />
               </a>
             </div>
 
             <p class="dl-card-intro">
-              Manual install, no store account. Edge users can use the same ZIP
-              or the dedicated <code class="dl-inline-code">media-launcher-edge-&lt;version&gt;.zip</code>.
+              On Edge, install from the Edge Add-ons store — Microsoft signs the
+              build and updates it automatically, with no manual steps. Chrome
+              and Brave have no free store listing, so they install the release
+              ZIP using the steps below.
             </p>
 
             <ol class="dl-steps">
@@ -263,9 +268,25 @@ const platforms = [
 
             <p class="dl-note">
               Keep that folder: the browser loads from it on every start. To
-              update, unzip the new release over the same folder and click
-              Reload, which preserves the API token and settings.
+              update a manual install, unzip the new release over the same folder
+              and click Reload, which preserves the API token and settings. Edge
+              users who installed from the store skip both steps.
             </p>
+
+            <div class="dl-links">
+              <a class="button button-ghost button-small" href={releases} rel="noopener">
+                Get the ZIP
+                <Icon name="download" size={13} />
+              </a>
+              <a
+                class="button button-ghost button-small"
+                href={`${installGuide}#chrome-edge-and-brave-manual-install`}
+                rel="noopener"
+              >
+                Install notes
+                <Icon name="arrow" size={13} />
+              </a>
+            </div>
           </article>
 
           <article class="dl-card" id="firefox">

@@ -170,7 +170,22 @@ token is stored in `storage.local`, not `storage.sync`. The content script runs
 on all pages to detect video elements, but transmits nothing until the user
 plays, queues, or saves a video.
 
+## Status
+
+The listing went live on 20 Nov 2026 with version 1.2.0:
+
+```text
+https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib
+```
+
+Store ID `0RDCKGXPZLR6`, CRX ID `hadpmbecbdknfpinklhflbmhijanbnib`. For a later
+release, click **Update** in Partner Center, upload the new
+`artifacts/media-launcher-edge-<version>.zip`, and resubmit.
+
 ## Submission checklist
+
+The checklist below records what the first submission needed; it still applies
+to every update.
 
 - [ ] Upload `artifacts/media-launcher-edge-<version>.zip` in Partner Center.
 - [ ] Visibility: Public; markets: all.

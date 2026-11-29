@@ -140,18 +140,20 @@ bypass and verification steps are in
 
 Release artifacts are attached to every GitHub release.
 
-**Chrome, Edge, Brave** — no store required:
+**Edge** — install from the
+[Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib).
+Microsoft signs the build and updates it automatically.
+
+**Chrome and Brave** — no store required:
 
 1. Download `media-launcher-chrome-<version>.zip`.
 2. Unzip it into a permanent folder.
-3. Open `chrome://extensions`, `edge://extensions`, or `brave://extensions`.
+3. Open `chrome://extensions` or `brave://extensions`.
 4. Enable **Developer mode**, click **Load unpacked**, and select the folder
    containing `manifest.json`.
 
-Edge users can use the same ZIP or the matching
-`media-launcher-edge-<version>.zip` from the release; both contain the same
-Chromium build. The Edge Add-ons package is also the file to upload to Partner
-Center.
+The release also includes `media-launcher-edge-<version>.zip`, the file uploaded
+to Partner Center; it contains the same Chromium build.
 
 **Firefox** — install from
 [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/media-launcher/).

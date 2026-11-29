@@ -137,8 +137,8 @@ gh attestation verify "Media-Launcher-X.Y.Z-win-x64.exe" --repo riad-boussaid/me
 
 The Chrome Web Store registration costs **$5 one-time** and is optional. If you
 want a fully free release, skip it and distribute the Chrome ZIP manually; see
-[docs/installing.md](installing.md). Firefox AMO is free, and Edge Add-ons has no
-registration fee.
+[docs/installing.md](installing.md). Firefox AMO is free, and the Edge Add-ons
+listing (live since 1.2.0) has no registration fee.
 
 Before submitting to a store, enable GitHub Pages for the repository
 (Settings → Pages → Source: GitHub Actions) so
@@ -177,12 +177,15 @@ Use `store/firefox/listing.md`, `store/firefox/permissions.md`, and
 Edge uses the same Chromium package as Chrome. Each release includes
 `artifacts/media-launcher-edge-X.Y.Z.zip`.
 
-Publishing is manual through the
-[Microsoft Edge Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/).
-Microsoft does not provide a public extension submission API, so the release
-workflow cannot publish Edge automatically. Use `store/edge/listing.md` for the
-listing copy, permission justifications, certification notes, and checklist.
-The Edge Add-ons store has no registration fee.
+The listing is live at
+`https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib`
+and the store URL is stable across updates. Publishing is manual through the
+[Microsoft Edge Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/):
+open the extension, click **Update**, upload the new Edge ZIP, and submit it for
+review. Microsoft does not provide a public extension submission API, so the
+release workflow cannot publish Edge automatically. Use `store/edge/listing.md`
+for the listing copy, permission justifications, certification notes, and
+checklist. The Edge Add-ons store has no registration fee.
 
 ### Regenerating listing artwork
 
@@ -206,5 +209,5 @@ The generated PNGs are committed, so this is only needed when the copy changes.
 - [ ] AMO credentials configured (or Firefox submission planned manually)
 - [ ] Tag pushed; release workflow is green
 - [ ] AMO submission appears in the Developer Hub (when automatic)
-- [ ] Edge package uploaded to Partner Center (when publishing Edge)
+- [ ] Edge package uploaded to Partner Center when the release should reach the store
 - [ ] Store listings and privacy policy URL are current

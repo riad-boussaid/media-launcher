@@ -16,12 +16,19 @@ page covers the free paths and the warnings you will see on unsigned builds.
 | macOS desktop (Apple Silicon) | `Media-Launcher-<version>-mac-arm64.dmg` |
 | macOS desktop (Intel) | `Media-Launcher-<version>-mac-x64.dmg` |
 | Linux desktop | `Media-Launcher-<version>-linux-x86_64.AppImage` or `...-linux-amd64.deb` |
-| Chrome / Edge / Brave extension | `media-launcher-chrome-<version>.zip` |
-| Edge Add-ons package | `media-launcher-edge-<version>.zip` (same Chromium build) |
+| Chrome / Brave extension | `media-launcher-chrome-<version>.zip` |
+| Edge extension | [Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib) or `media-launcher-edge-<version>.zip` (same Chromium build) |
 | Firefox extension | `media-launcher-firefox-<version>.xpi` |
 
 Every release also includes `SHA256SUMS.txt`. Only download releases from this
 repository; do not use third-party repacks.
+
+## Edge
+
+Install from the
+[Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib).
+Microsoft signs the build and updates it automatically. The manual steps below
+also work in Edge when you want a build that is newer than the store listing.
 
 ## Chrome, Edge, and Brave (manual install)
 
@@ -52,10 +59,8 @@ browser starts. That is expected for an unpacked extension; dismiss the warning.
 If you unzip into a new folder instead, Chrome treats it as a different
 extension and you will need to paste the API token again.
 
-Edge Add-ons has no registration fee. If a store listing is available, install
-from the Edge Add-ons store; otherwise the manual steps above work in Edge, and
-the release includes a dedicated `media-launcher-edge-<version>.zip` for Partner
-Center submission.
+The Edge Add-ons store is the normal route for Edge; the manual steps above are
+for running a build that has not reached the store yet.
 
 ## Firefox
 
@@ -203,9 +208,9 @@ in the release workflow is also free; it only needs AMO API credentials.
 
 ### Chrome
 
-Only the Chrome Web Store registration is paid ($5 one-time). The free options
-are manual installation from the release ZIP or, if published, the free Edge
-Add-ons store for Edge users.
+Only the Chrome Web Store registration is paid ($5 one-time). The free option is
+manual installation from the release ZIP. Edge is separate: its store has no
+registration fee and the listing is live.
 
 ### Linux
 
