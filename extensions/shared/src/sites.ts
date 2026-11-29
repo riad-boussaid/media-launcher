@@ -267,6 +267,30 @@ export const SITES: Site[] = [
     matches: host("reddit.com"),
     isVideoLink: (a) => /reddit\.com\/r\/[^/]+\/comments\//.test(abs(a)),
     resolveUrl: (a) => abs(a),
+    // The vote/comment/share row is laid out by shreddit-post's shadow root, but
+    // the Share button itself is light DOM inside an `rpl-dropdown` that is
+    // `display: contents` — its children lay out as items of that row, so our
+    // buttons go beside it.
+    resolveButtonContainer: (doc) => {
+      if (
+        !/\/(r\/[^/]+|user\/[^/]+)\/comments\/[a-z0-9]+/i.test(
+          doc.location.pathname,
+        )
+      ) {
+        return null;
+      }
+      const media = doc.querySelector<HTMLElement>(
+        '[slot="post-media-container"]',
+      );
+      const player = media?.querySelector(
+        'video, iframe, shreddit-embed, shreddit-player-2, [data-isvideoplayer]',
+      );
+      if (!player) return null;
+      const share = doc.querySelector<HTMLElement>('button[aria-label="Share"]');
+      return share?.parentElement ?? null;
+    },
+    // Reddit's own controls are 32px pills with a full radius.
+    buttonTheme: { height: "32px", radius: "9999px", label: "Play" },
     linkSelector: "a[href*='/comments/']",
   },
   {

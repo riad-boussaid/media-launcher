@@ -33,11 +33,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   navigation arrows (the site's rail has no room for two more slots) and follows
   the video on screen, taking the id from the player wrapper or the row's
   more-menu and re-checking the Watch later state as the feed moves. Rumble's
-  buttons sit beside its vote and chat row, and sites that only expose a plain player —
+  buttons sit beside its vote and chat row, Reddit's beside the Share pill in
+  its vote/comment row — reached through the `display: contents` wrapper that
+  light-DOM Share button lives in, and sites that only expose a plain player —
   Odysee among them — get a floating pill. Pages showing a feed of previews are
-  skipped, since the page URL there is not any one of the videos. Reddit and X
-  keep the popup and context menu: their players live in a shadow root or an
-  embedded frame, so there is no stable element to hang the button on.
+  skipped, since the page URL there is not any one of the videos. X keeps the
+  popup and context menu: its timeline needs a signed-in session, so the button
+  has no verified place to go yet.
 - Watch Later rows now say why a saved video cannot play — private, members-only,
   age-restricted, blocked in your country, removed, or unavailable — instead of
   failing silently when you press play. The full explanation is on hover, and
