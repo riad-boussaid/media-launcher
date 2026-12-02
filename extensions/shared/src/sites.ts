@@ -177,6 +177,16 @@ export const SITES: Site[] = [
       "ytd-watch-metadata #top-level-buttons-computed, ytd-watch-metadata #top-level-buttons-complemented, ytd-playlist-header-renderer #top-level-buttons-computed, ytd-playlist-header-renderer #top-level-buttons-complemented, #secondary ytd-video-primary-info-renderer .ytd-video-primary-info-renderer",
     linkSelector:
       "a[href*='/watch'], a[href*='/shorts/'], a[href*='youtu.be/']",
+    // YouTube's action row uses 40px pills with a 20px radius, 14px Roboto
+    // medium. Matching it keeps the pair from looking a size too small beside
+    // Like and Share.
+    buttonTheme: {
+      height: "40px",
+      radius: "20px",
+      fontSize: "14px",
+      fontWeight: "500",
+      fontFamily: "Roboto, Arial, sans-serif",
+    },
     videoIdFromUrl: (u) => {
       const m = u.match(
         /(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/,

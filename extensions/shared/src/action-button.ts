@@ -157,7 +157,7 @@ const STYLES = `
       sans-serif
     );
     font-size: var(--ml-font-size, 13px);
-    font-weight: 600;
+    font-weight: var(--ml-font-weight, 600);
     line-height: 1;
     letter-spacing: 0.01em;
     white-space: nowrap;

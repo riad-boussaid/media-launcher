@@ -779,12 +779,36 @@ function ensureSavedUrls(): void {
 const MIN_THUMB_WIDTH = 96;
 const MIN_THUMB_HEIGHT = 54;
 
-function hasThumbnailImage(a: HTMLAnchorElement): boolean {
+function thumbnailImage(a: HTMLAnchorElement): HTMLImageElement | null {
   for (const img of a.querySelectorAll<HTMLImageElement>("img")) {
     const rect = img.getBoundingClientRect();
     if (rect.width >= MIN_THUMB_WIDTH && rect.height >= MIN_THUMB_HEIGHT) {
-      return true;
+      return img;
     }
+  }
+  return null;
+}
+
+function hasThumbnailImage(a: HTMLAnchorElement): boolean {
+  return thumbnailImage(a) !== null;
+}
+
+/**
+ * A card can wrap its thumbnail link in a row-wide link to the same video —
+ * YouTube's playlist rows do. Both anchors contain the thumbnail image, so
+ * both would get a chip; the inner link hugs the thumbnail, so defer to it.
+ */
+function hasInnerVideoAnchor(
+  anchor: HTMLAnchorElement,
+  image: HTMLImageElement,
+): boolean {
+  const selector = PAGE_SITE?.linkSelector ?? "a[href]";
+  const outer = anchor.getBoundingClientRect();
+  for (const inner of anchor.querySelectorAll<HTMLAnchorElement>(selector)) {
+    if (!inner.contains(image)) continue;
+    if (!PAGE_SITE?.isVideoLink(inner)) continue;
+    const rect = inner.getBoundingClientRect();
+    if (rect.width * rect.height <= outer.width * outer.height) return true;
   }
   return false;
 }
@@ -819,13 +843,60 @@ function getBadgeOverlay(): HTMLDivElement {
   return overlay;
 }
 
+/**
+ * Ancestors that clip their content. Badges live in a body-level layer, so a
+ * card scrolled under a panel's edge would otherwise keep its chip drawn over
+ * the surrounding UI — YouTube's playlist sidebar does exactly that.
+ */
+function clippingAncestors(element: HTMLElement): HTMLElement[] {
+  const ancestors: HTMLElement[] = [];
+  for (
+    let el = element.parentElement;
+    el && el !== document.body;
+    el = el.parentElement
+  ) {
+    const style = getComputedStyle(el);
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      ancestors.push(el);
+    }
+  }
+  return ancestors;
+}
+
+/** The part of a card's rect that its clipping ancestors actually show. */
+function clipRectFor(rect: DOMRect, ancestors: HTMLElement[]): DOMRect {
+  let left = rect.left;
+  let top = rect.top;
+  let right = rect.right;
+  let bottom = rect.bottom;
+  for (const ancestor of ancestors) {
+    const clip = ancestor.getBoundingClientRect();
+    left = Math.max(left, clip.left);
+    top = Math.max(top, clip.top);
+    right = Math.min(right, clip.right);
+    bottom = Math.min(bottom, clip.bottom);
+  }
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, right - left),
+    Math.max(0, bottom - top),
+  );
+}
+
 interface BadgePlacement {
   button: ActionButton;
   saveButton: SaveButton | null;
   host: HTMLElement;
   anchor: HTMLAnchorElement;
+  /** Ancestors whose overflow clips the card, e.g. a scrolling panel. */
+  clipAncestors: HTMLElement[];
   /** Writes the chip positions from rects already measured for this frame. */
-  place: (anchorRect: DOMRect, overlayRect: DOMRect) => void;
+  place: (
+    anchorRect: DOMRect,
+    overlayRect: DOMRect,
+    clipRect: DOMRect,
+  ) => void;
   /** Measures and places this one badge. */
   reposition: () => void;
 }
@@ -839,17 +910,26 @@ let badgeRepositionQueued = false;
 
 function repositionAllBadges(): void {
   const overlayRect = getBadgeOverlay().getBoundingClientRect();
-  const frame: { placement: BadgePlacement; anchorRect: DOMRect }[] = [];
+  const frame: {
+    placement: BadgePlacement;
+    anchorRect: DOMRect;
+    clipRect: DOMRect;
+  }[] = [];
   // Measure every card before writing a single style: interleaving a rect read
   // with a style write forces a synchronous layout per badge, which is what
   // makes scrolling hitch once a grid has a few dozen cards.
   for (const placement of badgePlacements.values()) {
     const { anchor, host } = placement;
     if (!anchor.isConnected || !host.isConnected) continue;
-    frame.push({ placement, anchorRect: anchor.getBoundingClientRect() });
+    const anchorRect = anchor.getBoundingClientRect();
+    frame.push({
+      placement,
+      anchorRect,
+      clipRect: clipRectFor(anchorRect, placement.clipAncestors),
+    });
   }
-  for (const { placement, anchorRect } of frame) {
-    placement.place(anchorRect, overlayRect);
+  for (const { placement, anchorRect, clipRect } of frame) {
+    placement.place(anchorRect, overlayRect, clipRect);
   }
 }
 
@@ -924,7 +1004,9 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
   // card; a second one over the media just duplicates it.
   if (PAGE_SITE?.showThumbnailPlayBadges?.(document) === false) return;
   if (badgePlacements.has(a)) return;
-  if (!hasThumbnailImage(a)) return;
+  const image = thumbnailImage(a);
+  if (!image) return;
+  if (hasInnerVideoAnchor(a, image)) return;
 
   const button = createActionButton({
     variant: "badge",
@@ -967,12 +1049,36 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
 
   const overlay = getBadgeOverlay();
   const topRight = PAGE_SITE?.badgeCorner === "top-right";
+  const clipAncestors = clippingAncestors(a);
   // Positions are written as transforms: they only touch the compositor, while
   // left/top would force the overlay to lay out again on every scroll frame.
   // The right-anchored case pins the chip's right edge with CSS `right` instead,
   // because the badge widens on hover and a left-pinned box would grow out of
   // the thumbnail; `right` keeps it inside while it expands leftwards.
-  const place = (anchorRect: DOMRect, overlayRect: DOMRect): void => {
+  const place = (
+    anchorRect: DOMRect,
+    overlayRect: DOMRect,
+    clipRect: DOMRect,
+  ): void => {
+    const badgeLeft = topRight
+      ? anchorRect.right - BADGE_INSET - BADGE_HEIGHT
+      : anchorRect.left + BADGE_INSET;
+    const badgeTop = topRight
+      ? anchorRect.top + BADGE_INSET
+      : anchorRect.bottom - BADGE_INSET - BADGE_HEIGHT;
+    const badgeVisible =
+      badgeLeft >= clipRect.left &&
+      badgeLeft + BADGE_HEIGHT <= clipRect.right &&
+      badgeTop >= clipRect.top &&
+      badgeTop + BADGE_HEIGHT <= clipRect.bottom;
+
+    host.style.display = badgeVisible ? "" : "none";
+    if (!badgeVisible) {
+      const hidden = badgePlacements.get(a)?.saveButton;
+      if (hidden) hidden.element.style.display = "none";
+      return;
+    }
+
     if (topRight) {
       host.style.left = "auto";
       host.style.right = `${
@@ -996,8 +1102,15 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
 
     const save = badgePlacements.get(a)?.saveButton;
     if (save) {
-      // Layout shifts can shrink a card below the room needed for both chips.
-      const visible = anchorRect.height >= MIN_SAVE_BADGE_THUMB_HEIGHT;
+      // Layout shifts can shrink a card below the room needed for both chips,
+      // and a card can be clipped by its scroll container.
+      const saveTop = anchorRect.top + BADGE_INSET;
+      const visible =
+        anchorRect.height >= MIN_SAVE_BADGE_THUMB_HEIGHT &&
+        anchorRect.left + BADGE_INSET >= clipRect.left &&
+        anchorRect.left + BADGE_INSET + BADGE_HEIGHT <= clipRect.right &&
+        saveTop >= clipRect.top &&
+        saveTop + BADGE_HEIGHT <= clipRect.bottom;
       save.element.style.display = visible ? "inline-flex" : "none";
       if (visible) {
         const x = anchorRect.left - overlayRect.left + BADGE_INSET;
@@ -1007,7 +1120,12 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
     }
   };
   const reposition = (): void => {
-    place(a.getBoundingClientRect(), overlay.getBoundingClientRect());
+    const anchorRect = a.getBoundingClientRect();
+    place(
+      anchorRect,
+      overlay.getBoundingClientRect(),
+      clipRectFor(anchorRect, clipAncestors),
+    );
   };
 
   overlay.appendChild(host);
@@ -1018,6 +1136,7 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
     saveButton: null,
     host,
     anchor: a,
+    clipAncestors,
     place,
     reposition,
   };

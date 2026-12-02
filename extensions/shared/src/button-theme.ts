@@ -20,6 +20,7 @@ export interface ButtonTheme {
   radius?: string;
   height?: string;
   fontSize?: string;
+  fontWeight?: string;
   fontFamily?: string;
   /**
    * Shorter visible label for rows that cannot fit the full one. The
@@ -61,6 +62,7 @@ const STYLE_VARS: Partial<Record<keyof ButtonTheme, string>> = {
   radius: "--ml-radius",
   height: "--ml-height",
   fontSize: "--ml-font-size",
+  fontWeight: "--ml-font-weight",
   fontFamily: "--ml-font-family",
 };
 

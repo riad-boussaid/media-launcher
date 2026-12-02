@@ -58,12 +58,21 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- The YouTube buttons now match YouTube's own action row — 40px pills with a
+  20px radius and 14px Roboto medium — instead of sitting a size smaller beside
+  Like and Share.
 - Metadata lookups read yt-dlp's error output and separate a missing video from a
   networking or tooling failure. Only the first kind is remembered against the
   bookmark, so a dropped connection never marks a video as gone.
 
 ### Fixed
 
+- Thumbnail badges no longer float over the surrounding UI when their card is
+  clipped by a scrolling panel — YouTube's playlist sidebar was the visible
+  case — and hide until the card is fully on screen again.
+- Playlist rows no longer draw a second play chip: when a row wraps its
+  thumbnail link in a row-wide link to the same video, only the inner link gets
+  a badge.
 - Thumbnail badges stayed where they were first drawn when the page scrolled,
   leaving them floating over the wrong card. They now reposition on scroll as
   well as on resize — including on sites that scroll inside their own container —
