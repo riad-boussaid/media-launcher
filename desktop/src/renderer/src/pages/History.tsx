@@ -31,6 +31,7 @@ type RowAction = "play" | "queue" | "save" | "copy" | "open" | "remove";
 type ToastState = { msg: string; variant: string; undo?: () => void };
 
 const HIDE_SHORTS_KEY = "ml-history-hide-shorts";
+const SITE_KEY = "ml-history-site";
 
 const GROUP_ORDER = [
   "Today",
@@ -131,6 +132,9 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const [items, setItems] = useState<HistoryEntry[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [site, setSite] = useState<string>(
+    () => localStorage.getItem(SITE_KEY) || "all",
+  );
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -158,6 +162,8 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const pendingIdsRef = useRef<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
+  // Anchor for shift-click range selection: the last row picked without Shift.
+  const lastSelectedIdRef = useRef<string | null>(null);
   const lastFocusRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -263,6 +269,18 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     () => baseItems.filter(isProgressEntry).slice(0, SHELF_LIMIT),
     [baseItems],
   );
+  // Hosts shown on each row double as site facets. Saving canonicalizes URLs,
+  // so YouTube share links and Shorts all count under youtube.com.
+  const siteOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of baseItems) {
+      const host = hostOf(item.url);
+      counts.set(host, (counts.get(host) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([host, count]) => ({ host, count }));
+  }, [baseItems]);
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return items.filter((item) => {
@@ -273,13 +291,14 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
         if (filter === "progress" && !isProgressEntry(item)) return false;
         if (filter === "live" && !isLiveNow(item)) return false;
       }
+      if (site !== "all" && hostOf(item.url) !== site) return false;
       if (!query) return true;
       return (
         item.title.toLowerCase().includes(query) ||
         item.url.toLowerCase().includes(query)
       );
     });
-  }, [items, filter, search, hideShorts]);
+  }, [items, filter, search, hideShorts, site]);
   const grouped = useMemo(() => {
     const buckets = new Map<string, HistoryEntry[]>();
     for (const item of filtered) {
@@ -304,12 +323,15 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const showShelf =
     shelfItems.length > 0 &&
     filter === "all" &&
+    site === "all" &&
     search.trim().length === 0 &&
     !selectMode;
-  const emptyActive = search.trim().length > 0 || filter !== "all";
+  const emptyActive =
+    search.trim().length > 0 || filter !== "all" || site !== "all";
   const hiddenByShorts =
     hideShorts &&
     filter === "all" &&
+    site === "all" &&
     search.trim().length === 0 &&
     filtered.length === 0 &&
     items.length > 0;
@@ -348,6 +370,15 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A remembered site filter should not outlive the videos it matches (for
+  // example after clearing history); fall back so the list is never blank.
+  useEffect(() => {
+    if (site === "all" || items.length === 0) return;
+    if (siteOptions.some((option) => option.host === site)) return;
+    setSite("all");
+    localStorage.setItem(SITE_KEY, "all");
+  }, [site, siteOptions, items.length]);
 
   useEffect(() => {
     if (focusSignal <= lastFocusRef.current || !searchReady) return;
@@ -398,6 +429,16 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [menuId, pageMenuOpen]);
+
+  useEffect(() => {
+    if (!selectMode) lastSelectedIdRef.current = null;
+  }, [selectMode]);
+
+  // A rebuilt list makes the old anchor ambiguous; the next Shift-click starts
+  // a fresh range instead of guessing.
+  useEffect(() => {
+    lastSelectedIdRef.current = null;
+  }, [filtered]);
 
   useEffect(() => {
     if (selectAllRef.current) {
@@ -477,6 +518,14 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     setPageMenuOpen(false);
   };
 
+  const changeSite = (next: string) => {
+    setSite(next);
+    localStorage.setItem(SITE_KEY, next);
+    setSelected(new Set());
+    setMenuId(null);
+    setPageMenuOpen(false);
+  };
+
   const changeHideShorts = (value: boolean) => {
     setHideShorts(value);
     localStorage.setItem(HIDE_SHORTS_KEY, value ? "1" : "0");
@@ -493,6 +542,8 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const resetFilters = () => {
     setSearch("");
     setFilter("all");
+    setSite("all");
+    localStorage.setItem(SITE_KEY, "all");
     setSelected(new Set());
   };
 
@@ -501,24 +552,46 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     setMenuId(null);
     setPageMenuOpen(false);
     setSelected(new Set());
+    lastSelectedIdRef.current = null;
     setSelectMode(true);
   };
 
   const exitSelectMode = () => {
     setSelected(new Set());
+    lastSelectedIdRef.current = null;
     setSelectMode(false);
   };
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = (id: string, shiftKey = false) => {
+    // Shift-click extends the selection from the last picked row to this one
+    // and applies the clicked row's new state to the whole range, like Explorer.
+    const ids = grouped.flatMap((group) =>
+      group.entries.map((entry) => entry.id),
+    );
+    const anchorId = lastSelectedIdRef.current;
+    const anchorIndex = anchorId ? ids.indexOf(anchorId) : -1;
+    const targetIndex = ids.indexOf(id);
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const select = !prev.has(id);
+      if (shiftKey && anchorIndex !== -1 && targetIndex !== -1) {
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        for (let i = start; i <= end; i += 1) {
+          if (select) next.add(ids[i]);
+          else next.delete(ids[i]);
+        }
+        return next;
+      }
+      if (select) next.add(id);
+      else next.delete(id);
       return next;
     });
+    lastSelectedIdRef.current = id;
   };
 
   const toggleSelectAll = () => {
+    lastSelectedIdRef.current = null;
     setSelected(
       allSelected ? new Set() : new Set(filtered.map((item) => item.id)),
     );
@@ -623,6 +696,8 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     setSelectMode(false);
     setSearch("");
     setFilter("all");
+    setSite("all");
+    localStorage.setItem(SITE_KEY, "all");
     showToast("History cleared", "toast-success", () => {
       void restoreHistory(snapshot)
         .then(() => load())
@@ -749,6 +824,23 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
             ))}
           </fieldset>
 
+          {siteOptions.length > 1 && (
+            <select
+              className="select h-9 w-auto max-w-[160px] flex-none cursor-pointer rounded-lg border border-border bg-surface pl-2.5 pr-8 text-[12px] text-text outline-none transition-colors focus:border-accent/50 focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_10%,transparent)]"
+              value={site}
+              onChange={(event) => changeSite(event.target.value)}
+              aria-label="Filter by site"
+              title="Filter by site"
+            >
+              <option value="all">All sites ({baseItems.length})</option>
+              {siteOptions.map((option) => (
+                <option key={option.host} value={option.host}>
+                  {option.host} ({option.count})
+                </option>
+              ))}
+            </select>
+          )}
+
           {!selectMode && (
             <button
               type="button"
@@ -833,7 +925,10 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
             selected
           </span>
           <span className="flex-1" />
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-text-dim">
+          <label
+            className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-text-dim"
+            title="Shift-click a row to select a range"
+          >
             <input
               ref={selectAllRef}
               type="checkbox"
@@ -873,7 +968,9 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
             {hiddenByShorts
               ? "Shorts and Reels are hidden"
               : emptyActive
-                ? "No matches"
+                ? site !== "all" && filter === "all" && !search.trim()
+                  ? `No entries from ${site}`
+                  : "No matches"
                 : "No history yet"}
           </p>
           <p className="mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-muted">
@@ -1013,7 +1110,9 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
                           <input
                             type="checkbox"
                             checked={selected.has(item.id)}
-                            onChange={() => toggleSelect(item.id)}
+                            onChange={(event) =>
+                              toggleSelect(item.id, event.shiftKey)
+                            }
                             aria-label={`Select ${item.title || item.url}`}
                           />
                         </label>
@@ -1029,9 +1128,9 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
                                 item.title || item.url
                               }`
                         }
-                        onClick={() =>
+                        onClick={(event) =>
                           selectMode
-                            ? toggleSelect(item.id)
+                            ? toggleSelect(item.id, event.shiftKey)
                             : void handlePlay(item)
                         }
                       >
@@ -1091,9 +1190,9 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
                             item.completed ? "text-text-dim" : "text-text"
                           } hover:text-accent`}
                           title={item.title || item.url}
-                          onClick={() =>
+                          onClick={(event) =>
                             selectMode
-                              ? toggleSelect(item.id)
+                              ? toggleSelect(item.id, event.shiftKey)
                               : void handlePlay(item)
                           }
                         >

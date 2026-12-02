@@ -48,6 +48,7 @@ type ToastState = { msg: string; variant: string; undo?: () => void };
 const SORT_KEY = "ml-later-sort";
 const CONTINUE_KEY = "ml-later-continue";
 const HIDE_SHORTS_KEY = "ml-later-hide-shorts";
+const SITE_KEY = "ml-later-site";
 
 const DELETE_UNDO_MS = 5000;
 const TOAST_UNDO_MS = 4800;
@@ -141,6 +142,9 @@ export default function WatchLater({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>(() =>
     localStorage.getItem(CONTINUE_KEY) === "1" ? "progress" : "all",
+  );
+  const [site, setSite] = useState<string>(
+    () => localStorage.getItem(SITE_KEY) || "all",
   );
   const [sort, setSort] = useState<SortMode>(() => {
     const stored = localStorage.getItem(SORT_KEY);
@@ -277,6 +281,18 @@ export default function WatchLater({
     () => items.filter((item) => item.isShort).length,
     [items],
   );
+  // Hosts shown on each row double as site facets. Saving canonicalizes URLs,
+  // so YouTube share links and Shorts all count under youtube.com.
+  const siteOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of baseItems) {
+      const host = hostOf(item.url);
+      counts.set(host, (counts.get(host) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([host, count]) => ({ host, count }));
+  }, [baseItems]);
   // Videos the server knows it cannot fetch. Kept separate from the filters so
   // "remove unavailable" clears every flagged row, not just the visible ones.
   const unavailableItems = useMemo(
@@ -300,6 +316,9 @@ export default function WatchLater({
       if (hideShorts) list = list.filter((item) => !item.isShort);
       if (filter === "progress") list = list.filter(isInProgress);
     }
+    if (site !== "all") {
+      list = list.filter((item) => hostOf(item.url) === site);
+    }
     if (sort === "newest") {
       return [...list].sort((a, b) => b.addedAt - a.addedAt);
     }
@@ -315,7 +334,7 @@ export default function WatchLater({
     }
     // "custom" keeps the server's manual order.
     return list;
-  }, [searched, filter, hideShorts, sort]);
+  }, [searched, filter, hideShorts, site, sort]);
 
   const activeRows = visible.filter((item) => !item.completed);
   const watchedRows = visible.filter((item) => item.completed);
@@ -345,7 +364,7 @@ export default function WatchLater({
 
   const visibleProgressCount = visible.filter(isInProgress).length;
   const reorderBlocked =
-    Boolean(search.trim()) || filter !== "all" || hideShorts;
+    Boolean(search.trim()) || filter !== "all" || hideShorts || site !== "all";
   const searchReady = items.length > 0;
   const hiddenByShorts =
     hideShorts &&
@@ -385,6 +404,15 @@ export default function WatchLater({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A remembered site filter should not outlive the videos it matches (for
+  // example after removing them all); fall back so the list is never blank.
+  useEffect(() => {
+    if (site === "all" || items.length === 0) return;
+    if (siteOptions.some((option) => option.host === site)) return;
+    setSite("all");
+    localStorage.setItem(SITE_KEY, "all");
+  }, [site, siteOptions, items.length]);
 
   useEffect(() => {
     if (focusSignal <= lastFocusRef.current || !searchReady) return;
@@ -512,6 +540,14 @@ export default function WatchLater({
     setPageMenuOpen(false);
   };
 
+  const changeSite = (next: string) => {
+    setSite(next);
+    localStorage.setItem(SITE_KEY, next);
+    setSelected(new Set());
+    setMenuId(null);
+    setPageMenuOpen(false);
+  };
+
   const changeHideShorts = (value: boolean) => {
     setHideShorts(value);
     localStorage.setItem(HIDE_SHORTS_KEY, value ? "1" : "0");
@@ -531,7 +567,9 @@ export default function WatchLater({
   const resetFilters = () => {
     setSearch("");
     setFilter("all");
+    setSite("all");
     localStorage.setItem(CONTINUE_KEY, "0");
+    localStorage.setItem(SITE_KEY, "all");
     setSelected(new Set());
   };
 
@@ -693,8 +731,10 @@ export default function WatchLater({
     setSelectMode(false);
     setSearch("");
     setFilter("all");
+    setSite("all");
     setWatchedOpen(false);
     localStorage.setItem(CONTINUE_KEY, "0");
+    localStorage.setItem(SITE_KEY, "all");
     showToast("Watch Later cleared");
   };
 
@@ -944,6 +984,23 @@ export default function WatchLater({
             ))}
           </fieldset>
 
+          {siteOptions.length > 1 && (
+            <select
+              className="select h-9 w-auto max-w-[160px] flex-none cursor-pointer rounded-lg border border-border bg-surface pl-2.5 pr-8 text-[12px] text-text outline-none transition-colors focus:border-accent/50 focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_10%,transparent)]"
+              value={site}
+              onChange={(event) => changeSite(event.target.value)}
+              aria-label="Filter by site"
+              title="Filter by site"
+            >
+              <option value="all">All sites ({baseItems.length})</option>
+              {siteOptions.map((option) => (
+                <option key={option.host} value={option.host}>
+                  {option.host} ({option.count})
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
             className="select h-9 flex-none cursor-pointer rounded-lg border border-border bg-surface pl-2.5 pr-8 text-[12px] text-text outline-none transition-colors focus:border-accent/50 focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_10%,transparent)]"
             value={sort}
@@ -1156,7 +1213,9 @@ export default function WatchLater({
                   ? "Shorts and Reels are hidden"
                   : filter === "progress"
                     ? "Nothing in progress"
-                    : "No matches"}
+                    : site !== "all"
+                      ? `No videos from ${site}`
+                      : "No matches"}
           </p>
           <p className="mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-muted">
             {search
@@ -1169,17 +1228,17 @@ export default function WatchLater({
                     ? "Saved videos you've started will appear here."
                     : "Try a different search or filter."}
           </p>
-          {search || filter !== "all" ? (
+          {search || filter !== "all" || site !== "all" ? (
             <button
               type="button"
               className="btn-ghost btn-sm mt-3"
               onClick={
-                filter === "progress" && !search
+                filter === "progress" && !search && site === "all"
                   ? () => changeFilter("all")
                   : resetFilters
               }
             >
-              {filter === "progress" && !search
+              {filter === "progress" && !search && site === "all"
                 ? "Show all videos"
                 : "Reset filters"}
             </button>

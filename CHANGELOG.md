@@ -8,6 +8,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Watch Later and History can be filtered by site. The picker lists the hosts
+  actually present — youtube.com, vimeo.com, and anything else — with counts,
+  remembers the choice between launches, and combines with search and each
+  page's All / In progress / Live / Shorts filters. In Watch Later, Play all,
+  Queue all, and Select follow the filtered list; History's Continue watching
+  shelf steps aside while a site is selected.
 - Playback preferences can now be set per site. A rule remembers a resolution
   and codec for a host — `music.youtube.com`, say — so a music site can open
   audio-only while video sites keep the global maximum. Rules apply to the
