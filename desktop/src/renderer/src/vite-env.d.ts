@@ -80,7 +80,7 @@ interface ElectronAPI {
   platform: "win32" | "darwin" | "linux";
   server: {
     getToken: () => Promise<string | null>;
-    status: () => Promise<{ online: boolean }>;
+    status: () => Promise<{ online: boolean; error: string | null }>;
     probe: (url: string) => Promise<{ ok: boolean; detail?: string }>;
     remoteUrls: (fresh?: boolean) => Promise<{
       lan: string | null;

@@ -10,15 +10,16 @@ import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { app } from "electron";
+import { DEFAULT_PORT, MAX_PORT } from "./ports";
 
 let serverProcess: ChildProcess | null = null;
 let ownsServer = false;
+/**
+ * Why the embedded server is not running, in words the UI can show. Null
+ * whenever a start attempt succeeded or is still in progress.
+ */
+let startupError: string | null = null;
 
-// The extension discovers 5000-5010. Keep the desktop's embedded server inside
-// that range so auto-discovery works, and fall forward when a port is taken
-// (macOS AirPlay Receiver commonly holds 5000).
-const DEFAULT_PORT = 5000;
-const MAX_PORT = 5010;
 let activePort = DEFAULT_PORT;
 
 function getServerEntry(): string {
@@ -215,6 +216,24 @@ async function probeHealth(timeoutMs = 1500): Promise<HealthResponse | null> {
   return probeHealthAt(activePort, timeoutMs);
 }
 
+/**
+ * Whether a running server accepts this install's token. Health is public, so
+ * a media-launcher started from another install (different DATA_DIR, hence a
+ * different token) looks adoptable but would answer every authenticated
+ * request with 401.
+ */
+async function acceptsTokenAt(port: number, token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`http://localhost:${port}/settings`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(1000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether the loopback port can be bound without an EADDRINUSE race. */
 function isPortFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -227,10 +246,16 @@ function isPortFree(port: number): Promise<boolean> {
   });
 }
 
+export interface ServerStatus {
+  online: boolean;
+  /** Why the embedded server is not running, when it failed to start. */
+  error: string | null;
+}
+
 /** Lightweight liveness probe for the renderer's status indicator. */
-export async function getServerStatus(): Promise<{ online: boolean }> {
+export async function getServerStatus(): Promise<ServerStatus> {
   const health = await probeHealth(1000);
-  return { online: health !== null };
+  return { online: health !== null, error: health ? null : startupError };
 }
 
 /** Probe an arbitrary server URL (used by Settings' "Test connection"). */
@@ -254,15 +279,19 @@ export async function probeServerUrl(
 }
 
 export async function startServer(): Promise<void> {
+  startupError = null;
   const entry = getServerEntry();
   if (!existsSync(entry)) {
     console.warn("Server entry not found:", entry);
+    startupError =
+      "The embedded API server is missing from this install. Reinstall Media Launcher to restore it.";
     return;
   }
 
   // A server may already be running (standalone, or leaked from a previous
-  // session). Probe the whole discovery range in parallel and adopt the first
-  // media-launcher that answers.
+  // session). Probe the whole discovery range in parallel, then adopt one only
+  // if it accepts our token: a foreign instance would otherwise make every
+  // authenticated request fail with 401.
   const ports = Array.from(
     { length: MAX_PORT - DEFAULT_PORT + 1 },
     (_, index) => DEFAULT_PORT + index,
@@ -270,16 +299,34 @@ export async function startServer(): Promise<void> {
   const healthByPort = await Promise.all(
     ports.map((port) => probeHealthAt(port, 800)),
   );
-  const existingIndex = healthByPort.findIndex(
-    (health) => health?.pid !== undefined,
-  );
-  if (existingIndex !== -1) {
-    activePort = ports[existingIndex];
+  const running = ports
+    .map((port, index) => ({ port, health: healthByPort[index] }))
+    .filter((entry) => entry.health?.pid !== undefined);
+  const token = readServerToken();
+  let adoptedPort: number | null = null;
+  let adoptedPid: number | null = null;
+  if (running.length > 0 && token) {
+    const accepted = await Promise.all(
+      running.map((entry) => acceptsTokenAt(entry.port, token)),
+    );
+    const index = accepted.indexOf(true);
+    if (index !== -1) {
+      adoptedPort = running[index].port;
+      adoptedPid = running[index].health?.pid ?? null;
+    }
+  }
+  if (adoptedPort !== null) {
+    activePort = adoptedPort;
     console.log(
-      `Server already running on port ${activePort} (pid ${healthByPort[existingIndex]?.pid}); adopting without spawning.`,
+      `Server already running on port ${activePort} (pid ${adoptedPid}); adopting without spawning.`,
     );
     ownsServer = false;
     return;
+  }
+  if (running.length > 0) {
+    console.warn(
+      "Found a media-launcher server this install cannot authenticate to; starting a separate instance.",
+    );
   }
 
   // Pick a bindable port. Port 5000 is commonly occupied by macOS AirPlay
@@ -295,6 +342,7 @@ export async function startServer(): Promise<void> {
     console.warn(
       `No free server port in ${DEFAULT_PORT}-${MAX_PORT}; embedded server not started.`,
     );
+    startupError = `Ports ${DEFAULT_PORT}–${MAX_PORT} are all in use. Quit the program using them (on macOS, AirPlay often holds ${DEFAULT_PORT}), then restart Media Launcher.`;
     return;
   }
   activePort = freePort;
@@ -334,6 +382,8 @@ export async function startServer(): Promise<void> {
 
   proc.on("error", (err) => {
     console.error("Server process error:", err);
+    startupError =
+      "The local API server could not start. Restart Media Launcher; if it keeps failing, check the app logs.";
     serverProcess = null;
   });
 
@@ -346,6 +396,7 @@ export async function startServer(): Promise<void> {
     const health = await probeHealth();
     if (health && health.pid === proc.pid) {
       ownsServer = true;
+      startupError = null;
       console.log(`Server ready on port ${activePort} (pid ${proc.pid}).`);
       return;
     }
@@ -354,6 +405,7 @@ export async function startServer(): Promise<void> {
       console.warn(
         `Port ${activePort} is owned by another process (pid ${health.pid}); not adopting.`,
       );
+      startupError = `Port ${activePort} is held by another program. Restart Media Launcher to pick another port.`;
       serverProcess = null;
       return;
     }
@@ -361,6 +413,8 @@ export async function startServer(): Promise<void> {
   }
 
   console.warn("Server did not become ready within timeout; see server.log");
+  startupError ??=
+    "The local API server did not start in time. Check the app logs and restart Media Launcher.";
   serverProcess = null;
 }
 

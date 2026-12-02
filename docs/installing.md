@@ -286,4 +286,5 @@ Then open the app from Applications.
 **The extension says “Server not found”**
 
 Start the desktop app (or `pnpm -C server dev`), then click **Detect server**.
-The extension probes ports 5000–5010.
+The extension probes ports 5000–5010, and a server that finds 5000 taken falls
+forward within that range.

@@ -336,7 +336,8 @@ Firefox uses a native sidebar instead of Chrome's side panel:
 **Server not found**
 
 - Make sure the desktop app or `pnpm -C server dev` is running.
-- The extension auto-discovers ports 5000–5010; check the Server URL in options.
+- The extension auto-discovers ports 5000–5010; the servers fall forward within
+  that range when 5000 is taken. Check the Server URL in options.
 - If the server runs on another port, enter it manually and click Detect server.
 
 **401 Unauthorized**

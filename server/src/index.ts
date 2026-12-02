@@ -5,6 +5,12 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { initAuthToken, requireToken } from "./auth.js";
 import { getDataDir, getSettings, initDatabase } from "./db.js";
+import {
+  DEFAULT_PORT,
+  fallbackPorts,
+  MAX_PORT,
+  parseRequestedPort,
+} from "./ports.js";
 import { remotePageHtml } from "./remote.js";
 import {
   REMOTE_ICON_192_PNG,
@@ -13,19 +19,15 @@ import {
 } from "./remote-assets.js";
 import routes from "./routes.js";
 
-function parsePort(raw: string | undefined): number {
-  if (!raw) return 5000;
-  const port = Number.parseInt(raw, 10);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return 5000;
-  return port;
-}
-
 function parseHost(raw: string | undefined): string {
   const host = raw?.trim();
   return host ? host : "127.0.0.1";
 }
 
-const PORT = parsePort(process.env.PORT);
+// PORT stays authoritative when set (the desktop app passes an already-checked
+// port); otherwise the server falls forward through the discovery range.
+const RAW_PORT = process.env.PORT;
+const REQUESTED_PORT = parseRequestedPort(RAW_PORT);
 // Loopback by default so the API is never reachable from the network.
 const HOST = parseHost(process.env.HOST);
 
@@ -213,15 +215,81 @@ app.get("/remote-sw.js", (c) => {
   });
 });
 
-try {
-  initDatabase();
-  initAuthToken(getDataDir());
-} catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`Failed to initialize server: ${message}`);
-  process.exit(1);
+function isAddressInUse(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === "EADDRINUSE";
 }
 
-serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) => {
-  console.log(`Server listening on http://${info.address}:${info.port}\n`);
+/**
+ * Bind one port. Resolves false when the port is taken and lets other listen
+ * errors (permissions, bad host) reject. A server that never bound accepts no
+ * connections, so it can be left to the garbage collector.
+ */
+function listenOnPort(port: number): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const server = serve({ fetch: app.fetch, port, hostname: HOST }, () => {
+      settled = true;
+      resolve(true);
+    });
+    server.on("error", (error) => {
+      if (settled) {
+        console.error("Server error:", error);
+        return;
+      }
+      settled = true;
+      if (isAddressInUse(error)) resolve(false);
+      else reject(error);
+    });
+  });
+}
+
+/** Try each candidate in order and return the port that bound, or null. */
+async function listen(ports: number[]): Promise<number | null> {
+  for (let index = 0; index < ports.length; index += 1) {
+    const port = ports[index];
+    if (await listenOnPort(port)) return port;
+    if (index < ports.length - 1) {
+      console.warn(
+        `Port ${port} is already in use; trying ${ports[index + 1]}.`,
+      );
+    }
+  }
+  return null;
+}
+
+async function main(): Promise<void> {
+  try {
+    initDatabase();
+    initAuthToken(getDataDir());
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Failed to initialize server: ${message}`);
+    process.exit(1);
+  }
+
+  if (RAW_PORT?.trim() && !REQUESTED_PORT.explicit) {
+    console.warn(
+      `Ignoring invalid PORT "${RAW_PORT}"; using the default range.`,
+    );
+  }
+
+  const ports = REQUESTED_PORT.explicit
+    ? [REQUESTED_PORT.port]
+    : fallbackPorts();
+  const port = await listen(ports);
+  if (port === null) {
+    console.error(
+      REQUESTED_PORT.explicit
+        ? `Port ${REQUESTED_PORT.port} is already in use. Unset PORT to pick a free port in ${DEFAULT_PORT}-${MAX_PORT}, or set PORT to a different one.`
+        : `Ports ${DEFAULT_PORT}-${MAX_PORT} are all in use. Set PORT to a free port.`,
+    );
+    process.exit(1);
+  }
+
+  console.log(`Server listening on http://${HOST}:${port}\n`);
+}
+
+main().catch((error) => {
+  console.error("Server failed to start:", error);
+  process.exit(1);
 });

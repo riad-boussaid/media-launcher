@@ -149,9 +149,9 @@ error until mpv is installed.
 1. Clone <https://github.com/riad-boussaid/media-launcher>.
 2. Install Node.js 20+ and pnpm.
 3. Run `pnpm -C server install` and `pnpm -C server dev`. This starts the API
-   on `http://127.0.0.1:5000` and writes a generated token to
-   `<repo>/server/data/auth-token`. If port 5000 is occupied, use
-   `PORT=5001 pnpm -C server dev`.
+   on `http://127.0.0.1:5000` (or the next free port in 5000–5010) and writes
+   a generated token to `<repo>/server/data/auth-token`. Set `PORT` to pin a
+   specific port.
 4. Load `extensions/chrome/dist/manifest.json` from `edge://extensions`
    (Developer mode → **Load unpacked**), or install the submitted ZIP.
 5. Open the extension options, paste the token, and click **Detect server**.

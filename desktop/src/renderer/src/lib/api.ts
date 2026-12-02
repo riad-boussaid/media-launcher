@@ -158,6 +158,8 @@ export interface ToolInfo {
 
 export interface ServerStatus {
   online: boolean;
+  /** Why the embedded server is not running, when it failed to start. */
+  error: string | null;
 }
 
 export interface AppUpdateInfo {

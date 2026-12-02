@@ -17,10 +17,10 @@ error until mpv is installed.
    pnpm -C server dev
    ```
 
-   This starts the API on `http://127.0.0.1:5000`. It writes a generated API
-   token to `<repo>/server/data/auth-token`; alternatively set `AUTH_TOKEN` in
-   the environment. If port 5000 is occupied, run with
-   `PORT=5001 pnpm -C server dev`.
+   This starts the API on `http://127.0.0.1:5000`, or the next free port in
+   5000–5010 when 5000 is occupied. It writes a generated API token to
+   `<repo>/server/data/auth-token`; alternatively set `AUTH_TOKEN` in the
+   environment. Set `PORT` to pin a specific port.
 4. Load the extension temporarily from `extensions/firefox/dist/manifest.json`
    (`about:debugging#/runtime/this-firefox`).
 5. Open the extension options, paste the token, and click **Detect server**.

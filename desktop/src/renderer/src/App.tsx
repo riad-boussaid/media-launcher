@@ -93,15 +93,18 @@ const TABS: { key: Tab; label: string; icon: () => JSX.Element }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("play");
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [serverUrl, setServerUrl] = useState<string | null>(null);
   const [searchSignal, setSearchSignal] = useState(0);
 
   const pollStatus = useCallback(async () => {
     try {
-      const { online } = await getServerStatus();
+      const { online, error } = await getServerStatus();
       setServerOnline(online);
+      setServerError(error);
     } catch {
       setServerOnline(false);
+      setServerError(null);
     }
   }, []);
 
@@ -172,6 +175,31 @@ export default function App() {
         </span>
       </div>
 
+      {serverOnline === false && serverError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 flex-shrink-0 border-b border-danger/30 bg-danger/10 px-3 py-2 text-[11.5px] leading-snug text-danger"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="13"
+            height="13"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="mt-0.5 flex-shrink-0"
+            aria-hidden="true"
+          >
+            <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+          </svg>
+          <span>{serverError}</span>
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0">
         <nav className="w-[64px] flex-shrink-0 flex flex-col items-center gap-1 bg-surface border-r border-border py-3">
           {TABS.map((t, index) => {
@@ -204,7 +232,7 @@ export default function App() {
                 ? "Checking server…"
                 : serverOnline
                   ? `Server running at ${serverDetail}`
-                  : "Server not responding"
+                  : (serverError ?? "Server not responding")
             }
           >
             <span

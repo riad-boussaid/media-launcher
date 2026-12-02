@@ -1,6 +1,6 @@
+import { DEFAULT_PORT, MAX_PORT } from "./ports";
+
 const HEALTH_ENDPOINT = "/api/health";
-const DEFAULT_PORT = 5000;
-const MAX_PORT = 5010;
 
 /** API version this extension build understands. */
 export const EXPECTED_SERVER_API_VERSION = 1;

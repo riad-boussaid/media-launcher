@@ -4,6 +4,7 @@ import {
   EXPECTED_SERVER_API_VERSION,
 } from "@shared/discovery";
 import { ext } from "@shared/ext";
+import { DEFAULT_PORT, MAX_PORT } from "@shared/ports";
 import {
   defaultSettings,
   getSettings,
@@ -456,8 +457,15 @@ export default function Options() {
           </div>
           <p className="text-xs text-muted-foreground">
             The desktop app runs a local server. The extension auto-discovers it
-            on ports 5000–5010.
+            on ports {DEFAULT_PORT}–{MAX_PORT}.
           </p>
+          {discovered === false && (
+            <p className="text-xs text-muted-foreground">
+              Checked ports {DEFAULT_PORT}–{MAX_PORT}. Start the desktop app or
+              the API server, then click Detect server again. If it listens on
+              another port, enter its URL above.
+            </p>
+          )}
           {serverInfo && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-muted-foreground">

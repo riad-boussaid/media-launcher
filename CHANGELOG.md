@@ -67,6 +67,18 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- The standalone server no longer exits with an address-in-use error when port
+  5000 is taken: it falls forward through 5000–5010, the same range the
+  extension probes, and only fails with a clear message if every port is
+  occupied. Setting `PORT` still pins an exact port.
+- When the local API cannot start at all — every port in 5000–5010 is in use —
+  the desktop now says so in a banner with what to do, instead of only writing
+  to the log. The extension's **Detect server** failure names the ports it
+  checked and points at the manual URL field.
+- The desktop verifies the API token before reusing a server it finds on
+  5000–5010. An instance from a different install — with a different token —
+  is no longer adopted just because its health probe answers; the app starts
+  its own server on the next free port instead.
 - Thumbnail badges no longer float over the surrounding UI when their card is
   clipped by a scrolling panel — YouTube's playlist sidebar was the visible
   case — and hide until the card is fully on screen again.
