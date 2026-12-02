@@ -6,6 +6,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
 ### Added
 
 - Watch Later can import a whole playlist. Paste a YouTube or Vimeo playlist
@@ -350,7 +352,8 @@ First public release.
 - The remote page uses a nonce-based Content Security Policy.
 - QR pairing uses single-use random codes with a five-minute TTL.
 
-[Unreleased]: https://github.com/riad-boussaid/media-launcher/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/riad-boussaid/media-launcher/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.3.0
 [1.2.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.2.0
 [1.1.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.1.0
 [1.0.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.0.0
