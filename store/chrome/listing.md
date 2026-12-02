@@ -1,5 +1,16 @@
 # Chrome Web Store listing
 
+## Status
+
+The listing is live (updated 1 December 2026) with version 1.2.0:
+
+```text
+https://chromewebstore.google.com/detail/media-launcher/logidmhgolnmfohodldbegdaggmilaki
+```
+
+Item ID `logidmhgolnmfohodldbegdaggmilaki`. For a later release, upload the new
+`artifacts/media-launcher-chrome-<version>.zip` under **Package** and resubmit.
+
 ## Store fields
 
 | Field | Value |
@@ -8,7 +19,7 @@
 | Short description | Send videos from YouTube, Vimeo, Twitch and more to mpv on your computer with one click. |
 | Category | Entertainment |
 | Language | English |
-| Homepage | https://github.com/riad-boussaid/media-launcher |
+| Homepage | https://media-launcher.pages.dev/ |
 | Support | https://github.com/riad-boussaid/media-launcher/issues |
 | Privacy policy | https://riad-boussaid.github.io/media-launcher/privacy-policy.html |
 

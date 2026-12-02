@@ -22,7 +22,7 @@ export interface RoadmapColumn {
 }
 
 /** ISO date of the last edit. Change it whenever the lists below change. */
-export const roadmapUpdated = "2026-11-29";
+export const roadmapUpdated = "2026-12-02";
 
 export const roadmapColumns: RoadmapColumn[] = [
   {
@@ -47,11 +47,6 @@ export const roadmapColumns: RoadmapColumn[] = [
     label: "Next",
     summary: "Queued behind the current work.",
     items: [
-      {
-        title: "Chrome Web Store listing",
-        tag: "Release",
-        body: "The build is store-ready; publishing needs the store's one-time developer registration fee. Until then the ZIP stays the free install path.",
-      },
       {
         title: "Per-site playback rules",
         tag: "Extension",

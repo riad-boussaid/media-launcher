@@ -2,11 +2,13 @@
 
 Media Launcher is MIT-licensed open source. Everything needed to install and
 use it is available for free from
-[GitHub Releases](https://github.com/riad-boussaid/media-launcher/releases/latest)
+[GitHub Releases](https://github.com/riad-boussaid/media-launcher/releases/latest),
+the [Chrome Web Store](https://chromewebstore.google.com/detail/media-launcher/logidmhgolnmfohodldbegdaggmilaki),
+[Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib),
 and [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/media-launcher/).
 
-Paying for the Chrome Web Store or a code-signing certificate is optional. This
-page covers the free paths and the warnings you will see on unsigned builds.
+The desktop builds are unsigned, so this page also covers the warnings you will
+see on first launch.
 
 ## Download
 
@@ -16,12 +18,20 @@ page covers the free paths and the warnings you will see on unsigned builds.
 | macOS desktop (Apple Silicon) | `Media-Launcher-<version>-mac-arm64.dmg` |
 | macOS desktop (Intel) | `Media-Launcher-<version>-mac-x64.dmg` |
 | Linux desktop | `Media-Launcher-<version>-linux-x86_64.AppImage` or `...-linux-amd64.deb` |
-| Chrome / Brave extension | `media-launcher-chrome-<version>.zip` |
+| Chrome extension | [Chrome Web Store](https://chromewebstore.google.com/detail/media-launcher/logidmhgolnmfohodldbegdaggmilaki) or `media-launcher-chrome-<version>.zip` |
 | Edge extension | [Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib) or `media-launcher-edge-<version>.zip` (same Chromium build) |
+| Brave extension | `media-launcher-chrome-<version>.zip` |
 | Firefox extension | `media-launcher-firefox-<version>.xpi` |
 
 Every release also includes `SHA256SUMS.txt`. Only download releases from this
 repository; do not use third-party repacks.
+
+## Chrome
+
+Install from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/media-launcher/logidmhgolnmfohodldbegdaggmilaki).
+Google signs the build and updates it automatically. The manual steps below also
+work in Chrome when you want a build that is newer than the store listing.
 
 ## Edge
 
@@ -32,14 +42,14 @@ also work in Edge when you want a build that is newer than the store listing.
 
 ## Chrome, Edge, and Brave (manual install)
 
-The Chrome Web Store charges a one-time $5 developer registration fee. You do
-not need it to use the extension.
+Chrome and Edge install from their stores; the manual steps below are for Brave
+and for running a build that is newer than a store listing.
 
 1. Download `media-launcher-chrome-<version>.zip` (Edge users can use the same
    ZIP or `media-launcher-edge-<version>.zip`) from the latest release.
 2. Unzip it into a permanent folder, for example
-   `Documents/Media Launcher Extension`. Chrome loads the extension from this
-   folder every time it starts, so do not delete it.
+   `Documents/Media Launcher Extension`. The browser loads the extension from
+   this folder every time it starts, so do not delete it.
 3. Open `chrome://extensions`, `edge://extensions`, or `brave://extensions`.
 4. Enable **Developer mode**.
 5. Click **Load unpacked** and select the folder that contains
@@ -59,8 +69,9 @@ browser starts. That is expected for an unpacked extension; dismiss the warning.
 If you unzip into a new folder instead, Chrome treats it as a different
 extension and you will need to paste the API token again.
 
-The Edge Add-ons store is the normal route for Edge; the manual steps above are
-for running a build that has not reached the store yet.
+The Chrome Web Store and Edge Add-ons are the normal routes for those browsers;
+the manual steps above are for Brave and for builds that have not reached a
+store yet.
 
 ## Firefox
 
@@ -208,9 +219,10 @@ in the release workflow is also free; it only needs AMO API credentials.
 
 ### Chrome
 
-Only the Chrome Web Store registration is paid ($5 one-time). The free option is
-manual installation from the release ZIP. Edge is separate: its store has no
-registration fee and the listing is live.
+The Chrome Web Store registration ($5 one-time) has been paid and the listing is
+live. Chrome, Edge, and Firefox all install from stores at no cost; manual
+installation from the release ZIP remains the free path for Brave and unreleased
+builds.
 
 ### Linux
 

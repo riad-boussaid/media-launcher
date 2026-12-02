@@ -135,28 +135,32 @@ gh attestation verify "Media-Launcher-X.Y.Z-win-x64.exe" --repo riad-boussaid/me
 
 ## Store submission
 
-The Chrome Web Store registration costs **$5 one-time** and is optional. If you
-want a fully free release, skip it and distribute the Chrome ZIP manually; see
-[docs/installing.md](installing.md). Firefox AMO is free, and the Edge Add-ons
-listing (live since 1.2.0) has no registration fee.
+The Chrome Web Store registration (**$5 one-time**) has been paid and its
+listing is live; Firefox AMO and Edge Add-ons are free. All three stores update
+through their own review flows, and manual ZIP installs remain the fallback for
+Brave and unreleased builds (see [docs/installing.md](installing.md)).
 
 Before submitting to a store, enable GitHub Pages for the repository
 (Settings → Pages → Source: GitHub Actions) so
 `https://riad-boussaid.github.io/media-launcher/privacy-policy.html` resolves.
 `pages.yml` publishes `docs/` on pushes to `main`.
 
-### Chrome Web Store (optional, $5 one-time)
+### Chrome Web Store
 
-1. Upload `artifacts/media-launcher-chrome-X.Y.Z.zip` in the developer console.
-2. Use `store/chrome/listing.md` for the name, summary, description, category,
-   and screenshot order.
-3. Fill in the privacy practices form using `store/chrome/privacy-practices.md`.
-4. Set the privacy policy URL:
-   `https://riad-boussaid.github.io/media-launcher/privacy-policy.html`.
-5. Upload the assets in `store/assets/`:
-   - `chrome-promo-440x280.png`
-   - `chrome-marquee-1400x560.png`
-   - the three `screenshot-*-1280x800.png` images
+The listing is live at
+`https://chromewebstore.google.com/detail/media-launcher/logidmhgolnmfohodldbegdaggmilaki`
+(item ID `logidmhgolnmfohodldbegdaggmilaki`). For a later release, open the
+developer dashboard, go to **Package**, upload the new
+`artifacts/media-launcher-chrome-X.Y.Z.zip`, and submit it for review. The store
+listing fields and privacy answers persist between versions.
+
+For a first submission the fields come from `store/chrome/listing.md`, the
+privacy answers from `store/chrome/privacy-practices.md`, the privacy policy URL
+is `https://riad-boussaid.github.io/media-launcher/privacy-policy.html`, and the
+assets live in `store/assets/`:
+- `chrome-promo-440x280.png`
+- `chrome-marquee-1400x560.png`
+- the three `screenshot-*-1280x800.png` images
 
 ### Firefox addons.mozilla.org
 
@@ -209,5 +213,6 @@ The generated PNGs are committed, so this is only needed when the copy changes.
 - [ ] AMO credentials configured (or Firefox submission planned manually)
 - [ ] Tag pushed; release workflow is green
 - [ ] AMO submission appears in the Developer Hub (when automatic)
+- [ ] Chrome package uploaded in the developer dashboard when the release should reach the store
 - [ ] Edge package uploaded to Partner Center when the release should reach the store
 - [ ] Store listings and privacy policy URL are current

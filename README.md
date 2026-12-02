@@ -96,10 +96,9 @@ the toolbar popup, the right-click menu, and keyboard shortcuts.
 
 ## Install
 
-Everything can be installed for free. The Chrome Web Store registration and
-Apple notarization are optional paid conveniences; see
-[docs/installing.md](docs/installing.md) for the free paths and the warnings
-that unsigned builds show.
+Everything is free to install. See
+[docs/installing.md](docs/installing.md) for the manual paths and the warnings
+that unsigned desktop builds show.
 
 ### Desktop app
 
@@ -140,15 +139,19 @@ bypass and verification steps are in
 
 Release artifacts are attached to every GitHub release.
 
+**Chrome** — install from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/media-launcher/logidmhgolnmfohodldbegdaggmilaki).
+Google signs the build and updates it automatically.
+
 **Edge** — install from the
 [Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/media-launcher/hadpmbecbdknfpinklhflbmhijanbnib).
 Microsoft signs the build and updates it automatically.
 
-**Chrome and Brave** — no store required:
+**Brave and other Chromium builds** — no store listing:
 
 1. Download `media-launcher-chrome-<version>.zip`.
 2. Unzip it into a permanent folder.
-3. Open `chrome://extensions` or `brave://extensions`.
+3. Open `brave://extensions` (or `chrome://extensions`).
 4. Enable **Developer mode**, click **Load unpacked**, and select the folder
    containing `manifest.json`.
 
