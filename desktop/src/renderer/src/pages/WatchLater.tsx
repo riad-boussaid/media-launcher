@@ -180,6 +180,8 @@ export default function WatchLater({
   const pendingIdsRef = useRef<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
+  // Anchor for shift-click range selection: the last row picked without Shift.
+  const lastSelectedIdRef = useRef<string | null>(null);
   const lastFocusRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -465,6 +467,35 @@ export default function WatchLater({
   }, [menuId, pageMenuOpen]);
 
   useEffect(() => {
+    if (!selectMode) lastSelectedIdRef.current = null;
+  }, [selectMode]);
+
+  // Chromium turns Shift+wheel into horizontal scrolling, which leaves the
+  // list stuck while Shift is held to extend a selection. Scroll it vertically.
+  useEffect(() => {
+    if (!selectMode) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      const scroller =
+        target instanceof Element ? target.closest<HTMLElement>("main") : null;
+      const delta = event.deltaY || event.deltaX;
+      if (!scroller || delta === 0) return;
+      event.preventDefault();
+      scroller.scrollTop += delta;
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [selectMode]);
+
+  // A rebuilt list makes the old anchor ambiguous; the next Shift-click starts
+  // a fresh range instead of guessing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: visible is the identity trigger, not a value read here
+  useEffect(() => {
+    lastSelectedIdRef.current = null;
+  }, [visible]);
+
+  useEffect(() => {
     if (selectAllRef.current) {
       selectAllRef.current.indeterminate =
         selectedIds.length > 0 && !allSelected;
@@ -578,24 +609,46 @@ export default function WatchLater({
     setMenuId(null);
     setPageMenuOpen(false);
     setSelected(new Set());
+    lastSelectedIdRef.current = null;
     setSelectMode(true);
   };
 
   const exitSelectMode = () => {
     setSelected(new Set());
+    lastSelectedIdRef.current = null;
     setSelectMode(false);
   };
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = (id: string, shiftKey = false) => {
+    // Shift-click extends the selection from the last picked row to this one
+    // and applies the clicked row's new state to the whole range, like Explorer.
+    const ids = rows.flatMap((row) =>
+      row.kind === "item" ? [row.item.id] : [],
+    );
+    const anchorId = lastSelectedIdRef.current;
+    const anchorIndex = anchorId ? ids.indexOf(anchorId) : -1;
+    const targetIndex = ids.indexOf(id);
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const select = !prev.has(id);
+      if (shiftKey && anchorIndex !== -1 && targetIndex !== -1) {
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        for (let i = start; i <= end; i += 1) {
+          if (select) next.add(ids[i]);
+          else next.delete(ids[i]);
+        }
+        return next;
+      }
+      if (select) next.add(id);
+      else next.delete(id);
       return next;
     });
+    lastSelectedIdRef.current = id;
   };
 
   const toggleSelectAll = () => {
+    lastSelectedIdRef.current = null;
     setSelected(
       allSelected ? new Set() : new Set(selectableRows.map((item) => item.id)),
     );
@@ -1152,7 +1205,10 @@ export default function WatchLater({
             <span className="tabular-nums">{selectedIds.length}</span> selected
           </span>
           <span className="flex-1" />
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-text-dim">
+          <label
+            className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-text-dim"
+            title="Shift-click a row to select a range"
+          >
             <input
               ref={selectAllRef}
               type="checkbox"
@@ -1336,7 +1392,8 @@ export default function WatchLater({
                     <input
                       type="checkbox"
                       checked={selected.has(item.id)}
-                      onChange={() => toggleSelect(item.id)}
+                      onClick={(event) => toggleSelect(item.id, event.shiftKey)}
+                      readOnly
                       aria-label={`Select ${item.title || item.url}`}
                     />
                   </label>
@@ -1397,9 +1454,9 @@ export default function WatchLater({
                           item.title || item.url
                         }`
                   }
-                  onClick={() =>
+                  onClick={(event) =>
                     selectMode
-                      ? toggleSelect(item.id)
+                      ? toggleSelect(item.id, event.shiftKey)
                       : void handlePlay(item.url)
                   }
                 >
@@ -1461,9 +1518,9 @@ export default function WatchLater({
                       completed ? "text-text-dim" : "text-text"
                     } hover:text-accent`}
                     title={item.title || item.url}
-                    onClick={() =>
+                    onClick={(event) =>
                       selectMode
-                        ? toggleSelect(item.id)
+                        ? toggleSelect(item.id, event.shiftKey)
                         : void handlePlay(item.url)
                     }
                   >

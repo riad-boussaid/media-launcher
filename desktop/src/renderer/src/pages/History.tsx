@@ -434,8 +434,27 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     if (!selectMode) lastSelectedIdRef.current = null;
   }, [selectMode]);
 
+  // Chromium turns Shift+wheel into horizontal scrolling, which leaves the
+  // list stuck while Shift is held to extend a selection. Scroll it vertically.
+  useEffect(() => {
+    if (!selectMode) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      const scroller =
+        target instanceof Element ? target.closest<HTMLElement>("main") : null;
+      const delta = event.deltaY || event.deltaX;
+      if (!scroller || delta === 0) return;
+      event.preventDefault();
+      scroller.scrollTop += delta;
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [selectMode]);
+
   // A rebuilt list makes the old anchor ambiguous; the next Shift-click starts
   // a fresh range instead of guessing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: filtered is the identity trigger, not a value read here
   useEffect(() => {
     lastSelectedIdRef.current = null;
   }, [filtered]);
@@ -1110,9 +1129,10 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
                           <input
                             type="checkbox"
                             checked={selected.has(item.id)}
-                            onChange={(event) =>
+                            onClick={(event) =>
                               toggleSelect(item.id, event.shiftKey)
                             }
+                            readOnly
                             aria-label={`Select ${item.title || item.url}`}
                           />
                         </label>
