@@ -2,8 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
-  classifyAvailability,
   type AvailabilityReason,
+  classifyAvailability,
 } from "./availability.js";
 import { getSettings } from "./db.js";
 import { parseLiveStatus } from "./live.js";
