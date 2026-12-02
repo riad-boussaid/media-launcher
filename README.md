@@ -31,18 +31,22 @@ Send videos from your browser to an external media player (mpv) with one click.
   desktop and remote pages name the failed track instead of silently skipping
   it, with Dismiss and (when it is still queued) Retry actions.
 - **Per-page controls**: choose resolution, codec, audio-only mode, subtitles,
-  volume, speed, loop, and extra mpv arguments.
+  volume, speed, loop, and extra mpv arguments, and remember resolution and
+  codec per site.
 - **History and resume**: watch history is stored by the local server and
   partially watched videos resume where they left off, including queued and
   playlist tracks when they load. History rows are keyboard-accessible and
   reveal their actions on focus.
 - **Watch Later**: save videos from the in-page or thumbnail Save buttons, the
-  popup or sidebar, the right-click menu, or Alt+Shift+S. Saved videos stay
-  until you remove them; the server-backed list is shared by the desktop Later
-  tab and the phone remote, where each item shows watched/resume status and can
-  be played, queued, or removed. The desktop tab can play or queue the whole
-  list, multi-select a subset, bulk-remove, filter to in-progress videos, sort
-  or drag to reorder the list, import/export full JSON backups, refresh an
+  popup or sidebar, the right-click menu, or Alt+Shift+S — and save an entire
+  YouTube or Vimeo playlist from the page, popup, or context menu. Saved videos
+  stay until you remove them; the server-backed list is shared by the desktop
+  Later tab and the phone remote, where each item shows watched/resume status
+  and can be played, queued, or removed. The desktop tab can play or queue the
+  whole list, multi-select a subset, bulk-remove, filter to in-progress videos
+  or by site, sort or drag to reorder the list, import a playlist in one step,
+  group imports by source with Play all, Queue all, and Remove per group (with
+  an undoable import toast), import/export full JSON backups, refresh an
   item's metadata, and mark videos unwatched, and the Now Playing card can save
   or remove the current track. Watched videos are grouped into a collapsible
   section. Progress bars appear in History, Watch Later, and the extension popup

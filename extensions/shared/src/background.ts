@@ -243,7 +243,11 @@ function registerContextMenus(): void {
       id: "save-playlist-page",
       title: "Save Playlist to Watch Later",
       contexts: ["page"],
-      documentUrlPatterns: ["*://*.youtube.com/*", "*://*.vimeo.com/*"],
+      documentUrlPatterns: [
+        "*://*.youtube.com/playlist*",
+        "*://*.youtube.com/watch*",
+        "*://*.vimeo.com/albums/*",
+      ],
     });
   });
 }
@@ -316,11 +320,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const imported = result.imported ?? 0;
         const tagged = result.tagged ?? 0;
         const skipped = result.skipped ?? 0;
+        const resolved = result.resolved ?? imported + tagged + skipped;
+        const truncated =
+          result.truncated && result.total
+            ? ` · first ${resolved} of ${result.total}`
+            : "";
         if (imported + tagged > 0) {
           notify(
             `Saved ${imported} ${imported === 1 ? "video" : "videos"}${
               tagged > 0 ? ` (+${tagged} linked)` : ""
-            }${skipped > 0 ? ` · ${skipped} already saved` : ""}`,
+            }${skipped > 0 ? ` · ${skipped} already saved` : ""}${truncated}`,
           );
         } else {
           notify("All videos in that playlist were already saved");
@@ -478,11 +487,16 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
       const imported = result.imported ?? 0;
       const tagged = result.tagged ?? 0;
       const skipped = result.skipped ?? 0;
+      const resolved = result.resolved ?? imported + tagged + skipped;
+      const truncated =
+        result.truncated && result.total
+          ? ` · first ${resolved} of ${result.total}`
+          : "";
       notify(
         imported + tagged > 0
           ? `Saved ${imported} ${imported === 1 ? "video" : "videos"}${
               tagged > 0 ? ` (+${tagged} linked)` : ""
-            }${skipped > 0 ? ` · ${skipped} already saved` : ""}`
+            }${skipped > 0 ? ` · ${skipped} already saved` : ""}${truncated}`
           : "All videos in that playlist were already saved",
       );
     } else {

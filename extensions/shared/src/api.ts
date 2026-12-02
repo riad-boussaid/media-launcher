@@ -213,6 +213,7 @@ export interface PlaylistImportResult {
   imported?: number;
   tagged?: number;
   skipped?: number;
+  resolved?: number;
   total?: number;
   truncated?: boolean;
   playlistTitle?: string;
@@ -273,6 +274,7 @@ export async function importPlaylist(
       imported: count(record?.imported),
       tagged: count(record?.tagged),
       skipped: count(record?.skipped),
+      resolved: count(record?.resolved),
       total: count(record?.total),
       truncated: record?.truncated === true,
       playlistTitle:

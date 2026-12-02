@@ -18,6 +18,8 @@ export interface ActionButtonOptions {
   onActivate: (options: { queue: boolean }) => Promise<boolean>;
   /** Overrides the idle-state labels for non-play actions (e.g. "Playlist saved"). */
   stateLabels?: Partial<Record<Exclude<ActionButtonState, "idle">, string>>;
+  /** Append the shift-click queue hint to the tooltip (default true). */
+  shiftHint?: boolean;
 }
 
 export interface ActionButton {
@@ -468,6 +470,7 @@ export function createActionButton({
   icon: idleIcon = "play",
   onActivate,
   stateLabels: customStateLabels,
+  shiftHint = true,
 }: ActionButtonOptions): ActionButton {
   const host = document.createElement("span");
   host.className = "ml-action-button";
@@ -522,9 +525,14 @@ export function createActionButton({
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.state = "idle";
-  button.title = ariaLabel
-    ? `${ariaLabel} (shift-click to queue)`
-    : "Shift-click to queue";
+  const defaultTitle = ariaLabel
+    ? shiftHint
+      ? `${ariaLabel} (shift-click to queue)`
+      : ariaLabel
+    : shiftHint
+      ? "Shift-click to queue"
+      : "";
+  button.title = defaultTitle;
   if (ariaLabel) button.setAttribute("aria-label", ariaLabel);
 
   const icon = document.createElement("span");
@@ -640,7 +648,7 @@ export function createActionButton({
       if (state === "idle") render();
     },
     setHint(hint: string | null): void {
-      button.title = hint ?? "Shift-click to queue";
+      button.title = hint ?? defaultTitle;
     },
     destroy(): void {
       destroyed = true;

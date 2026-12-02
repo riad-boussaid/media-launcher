@@ -364,7 +364,15 @@ export default function WatchLater({
   const activeRows = visible.filter((item) => !item.completed);
   const watchedRows = visible.filter((item) => item.completed);
   const groupWatched = sort !== "custom";
-  const selectableRows = groupWatched && !watchedOpen ? activeRows : visible;
+  const selectableRows =
+    groupWatched && !watchedOpen
+      ? groupByPlaylist
+        ? activeRows.filter((item) => {
+            const key = item.playlistId ?? "__individual";
+            return !collapsedPlaylists.has(key);
+          })
+        : activeRows
+      : visible;
   const selectedIds = selectableRows
     .filter((item) => selected.has(item.id))
     .map((item) => item.id);
@@ -701,7 +709,12 @@ export default function WatchLater({
     });
   };
 
-  const handleRemovePlaylistGroup = (ids: string[], title: string) => {
+  const handleRemovePlaylistGroup = (playlistId: string, title: string) => {
+    // The header represents the whole group: remove watched and filtered-out
+    // entries too, not just the active rows Play/Queue operate on.
+    const ids = items
+      .filter((item) => item.playlistId === playlistId)
+      .map((item) => item.id);
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     setItems((prev) => prev.filter((entry) => !idSet.has(entry.id)));
@@ -1048,7 +1061,10 @@ export default function WatchLater({
       .readText()
       .then((text) => {
         const candidate = text.trim();
-        if (looksLikePlaylistUrl(candidate)) setPlaylistUrl(candidate);
+        if (!looksLikePlaylistUrl(candidate)) return;
+        // Don't overwrite something the user started typing while the
+        // asynchronous clipboard read was in flight.
+        setPlaylistUrl((current) => (current.trim() ? current : candidate));
       })
       .catch(() => {});
   };
@@ -1099,7 +1115,13 @@ export default function WatchLater({
         addedIds.length + taggedIds.length > 0
           ? () => {
               void undoWatchLaterImport(addedIds, taggedIds)
-                .then(() => load())
+                .then((result: unknown) => {
+                  if (!Array.isArray(result)) {
+                    showToast("Could not undo import", "toast-error");
+                    return;
+                  }
+                  return load();
+                })
                 .catch(() => showToast("Could not undo import", "toast-error"));
             }
           : undefined;
@@ -1691,9 +1713,7 @@ export default function WatchLater({
                       className="grid h-7 w-7 flex-none place-items-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                       title={`Remove ${row.title} from Watch Later`}
                       aria-label={`Remove ${row.title} from Watch Later`}
-                      onClick={() =>
-                        handleRemovePlaylistGroup(row.ids, row.title)
-                      }
+                      onClick={() => handleRemovePlaylistGroup(key, row.title)}
                     >
                       <TrashIcon className="h-3.5 w-3.5" />
                     </button>

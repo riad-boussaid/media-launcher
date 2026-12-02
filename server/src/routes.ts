@@ -1223,6 +1223,9 @@ app.post("/watch-later/import-playlist", async (c) => {
     if (!info) {
       return c.json({ err: "Could not read that playlist" }, 422);
     }
+    if (info.entries.length === 0) {
+      return c.json({ err: "That playlist has no playable videos" }, 422);
+    }
 
     // Resolve the saved entries once; a playlist can hold hundreds of entries
     // and findWatchLater() re-reads the whole list for every call.
@@ -1236,8 +1239,23 @@ app.post("/watch-later/import-playlist", async (c) => {
       const canonical = canonicalizeUrl(video.url);
       const current = saved.get(canonical);
       if (current) {
-        // Already in this playlist (a re-import), or already claimed by another
-        // one; leave both alone rather than moving a video between groups.
+        // Already in this playlist (a re-import): keep its position and title in
+        // sync in case the source playlist was reordered or renamed. A video
+        // already claimed by another playlist is left alone.
+        if (current.playlistId === info.id) {
+          if (
+            current.playlistIndex !== video.playlistIndex ||
+            current.playlistTitle !== info.title
+          ) {
+            setWatchLaterPlaylist(current.id, {
+              id: info.id,
+              title: info.title,
+              index: video.playlistIndex,
+            });
+          }
+          skipped += 1;
+          continue;
+        }
         if (current.playlistId) {
           skipped += 1;
           continue;

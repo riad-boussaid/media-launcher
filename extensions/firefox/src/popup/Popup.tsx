@@ -378,6 +378,10 @@ export default function Popup({
       if (skipped > 0 && imported + tagged > 0) {
         parts.push(`${skipped} already saved`);
       }
+      const resolved = result.resolved ?? imported + tagged + skipped;
+      if (result.truncated && result.total) {
+        parts.push(`first ${resolved} of ${result.total}`);
+      }
       setStatus({ success: true, message: parts.join(" · ") });
       setTimeout(() => setStatus(null), 3000);
     } finally {

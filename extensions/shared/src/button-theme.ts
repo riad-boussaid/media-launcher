@@ -73,8 +73,10 @@ export function applyButtonTheme(
 ): void {
   if (!theme) return;
   // The icon-only shape is a structural switch, not a colour, so it travels as
-  // an attribute the button stylesheets can select on.
+  // an attribute the button stylesheets can select on. Remove it when a later
+  // theme wants the labelled pill again (SPA navigation between layouts).
   if (theme.iconOnly) host.setAttribute("data-icon-only", "");
+  else host.removeAttribute("data-icon-only");
   if (theme.caption) {
     host.setAttribute("data-caption", "");
     // Inline styles, because the host's layout is set inline by the variant.

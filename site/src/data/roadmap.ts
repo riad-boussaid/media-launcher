@@ -31,33 +31,17 @@ export const roadmapColumns: RoadmapColumn[] = [
     summary: "Being worked on right now.",
     items: [
       {
-        title: "Watch Later refinements",
-        tag: "Desktop",
-        body: "Follow-up work from 1.2.0: fewer dead ends when a saved video is private, removed, or region-locked, and clearer failure messages in the Later tab and the remote.",
-      },
-      {
-        title: "Broader in-page coverage",
-        tag: "Extension",
-        body: "In-page buttons only appear where a site exposes stable player markup. The next pass adds them to the remaining sites that currently rely on the popup and context menu.",
+        title: "1.3.0 release",
+        tag: "Release",
+        body: "Package the playlist import, per-site playback rules, in-page coverage, and Watch Later work, then submit the extension updates to Chrome, Edge, and Firefox.",
       },
     ],
   },
   {
     status: "next",
     label: "Next",
-    summary: "Queued behind the current work.",
-    items: [
-      {
-        title: "Per-site playback rules",
-        tag: "Extension",
-        body: "Remember resolution, codec, and audio-only preferences per host, so music sites open audio-only while video sites open at your maximum resolution.",
-      },
-      {
-        title: "Playlist import into Watch Later",
-        tag: "Server",
-        body: "Paste a YouTube or Vimeo playlist and save every entry at once, keeping titles and thumbnails and collapsing duplicates against existing bookmarks.",
-      },
-    ],
+    summary: "Nothing queued yet; the next item moves up once 1.3.0 ships.",
+    items: [],
   },
   {
     status: "later",

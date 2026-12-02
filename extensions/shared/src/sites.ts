@@ -196,6 +196,9 @@ export const SITES: Site[] = [
       ].find(isVisibleElement);
       if (direct) return direct;
       if (!isPlaylistUrl(doc.location.href)) return null;
+      // Only the playlist page uses the pageHeaderRenderer layout; a watch page
+      // with a list still has the watch-metadata row handled above.
+      if (doc.location.pathname !== "/playlist") return null;
 
       const actions = [
         ...doc.querySelectorAll<HTMLElement>(

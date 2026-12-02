@@ -632,9 +632,7 @@ function injectButton(): void {
       ariaLabel:
         onShorts || site?.buttonTheme?.label
           ? "Play with Media Launcher"
-          : isNarrowPlaylistHeader()
-            ? buttonLabel()
-            : undefined,
+          : buttonLabel(),
       onActivate: async ({ queue }) => {
         const url = window.location.href;
         const result = await relaySendUrl(url, queue);
@@ -808,6 +806,7 @@ function injectPlaylistSaveButton(): void {
       label: "Save playlist",
       ariaLabel: "Save playlist to Watch Later",
       icon: "save",
+      shiftHint: false,
       stateLabels: {
         sending: "Saving…",
         sent: "Playlist saved",
@@ -1560,6 +1559,14 @@ function runInjectors(): void {
   } else {
     clearThumbnailBadges();
     removePlaylistBadge();
+  }
+
+  // The new playlist layout's wrapper stays behind when both of its buttons
+  // are turned off; don't leave an empty gap in the header.
+  const playlistActions =
+    document.querySelector<HTMLElement>(".ml-playlist-actions");
+  if (playlistActions && playlistActions.childElementCount === 0) {
+    playlistActions.remove();
   }
 
   refreshButtonLabel();
