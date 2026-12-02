@@ -1,4 +1,5 @@
 import { ext } from "./ext";
+import { sanitizeSiteRules, type SiteRules } from "./site-rules";
 
 export interface Settings {
   serverUrl: string;
@@ -15,6 +16,7 @@ export interface Settings {
   showSaveButton: boolean;
   showThumbButtons: boolean;
   notifications: boolean;
+  siteRules: SiteRules;
 }
 
 export const defaultSettings: Settings = {
@@ -32,6 +34,7 @@ export const defaultSettings: Settings = {
   showSaveButton: true,
   showThumbButtons: true,
   notifications: true,
+  siteRules: {},
 };
 
 // Everything except the token can live in sync storage. The token is moved to
@@ -51,6 +54,7 @@ const syncDefaults: Omit<Settings, "authToken"> = {
   showSaveButton: defaultSettings.showSaveButton,
   showThumbButtons: defaultSettings.showThumbButtons,
   notifications: defaultSettings.notifications,
+  siteRules: defaultSettings.siteRules,
 };
 
 /**
@@ -89,6 +93,7 @@ export async function getSettings(): Promise<Settings> {
     ...defaultSettings,
     ...synced,
     authToken,
+    siteRules: sanitizeSiteRules(synced.siteRules),
   };
 }
 

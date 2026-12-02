@@ -1,5 +1,6 @@
 import { discoverServer } from "@shared/discovery";
 import { ext } from "@shared/ext";
+import { findSiteRule } from "@shared/site-rules";
 import {
   defaultSettings,
   getAuthToken,
@@ -93,20 +94,23 @@ export async function sendUrl(
   queue?: boolean,
 ): Promise<SendResult> {
   const opts = await getSettings();
+  const rule = findSiteRule(opts.siteRules, url);
+  const maxHeight = rule?.maxHeight ?? opts.maxHeight;
+  const codec = rule?.codec ?? opts.codec;
   const mpvArgs: string[] = [];
 
-  if (opts.maxHeight === "a") {
+  if (maxHeight === "a") {
     mpvArgs.push("--ytdl-format=ba");
     if (opts.showThumb) {
       mpvArgs.push("--script-opts=ytdl_hook-thumbnails=best");
     }
   } else {
-    const base = `bestvideo[height<=${opts.maxHeight}]+bestaudio`;
+    const base = `bestvideo[height<=${maxHeight}]+bestaudio`;
     const prefixes =
-      opts.codec && opts.codec !== "any" ? CODEC_PREFIXES[opts.codec] : null;
+      codec && codec !== "any" ? CODEC_PREFIXES[codec] : null;
     if (prefixes) {
       const selectors = prefixes.map(
-        (p) => `bestvideo[height<=${opts.maxHeight}][vcodec^=${p}]+bestaudio`,
+        (p) => `bestvideo[height<=${maxHeight}][vcodec^=${p}]+bestaudio`,
       );
       mpvArgs.push(`--ytdl-format=${selectors.join("/")}/${base}/best`);
     } else {

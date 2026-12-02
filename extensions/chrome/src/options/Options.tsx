@@ -11,6 +11,17 @@ import {
   saveSettings,
 } from "@shared/settings";
 import {
+  CODECS,
+  isCodec,
+  isMaxHeight,
+  isSiteRules,
+  MAX_HEIGHTS,
+  normalizeHost,
+  type SiteRule,
+  type SiteRules,
+  sanitizeSiteRules,
+} from "@shared/site-rules";
+import {
   CheckCircle2,
   Download,
   ExternalLink,
@@ -22,6 +33,7 @@ import {
   Upload,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -39,8 +51,22 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-const MAX_HEIGHTS = ["2160", "1440", "1080", "720", "480", "a"];
-const CODECS = ["any", "h264", "vp9", "av1", "h265"];
+const MAX_HEIGHT_LABELS: Record<string, string> = {
+  "2160": "4K",
+  "1440": "1440p",
+  "1080": "1080p",
+  "720": "720p",
+  "480": "480p",
+  a: "Audio only",
+};
+
+const CODEC_LABELS: Record<string, string> = {
+  any: "Any",
+  h264: "H.264",
+  vp9: "VP9",
+  av1: "AV1",
+  h265: "H.265",
+};
 
 function isSettingsShape(value: unknown): value is Settings {
   if (typeof value !== "object" || value === null) return false;
@@ -48,9 +74,9 @@ function isSettingsShape(value: unknown): value is Settings {
   return (
     typeof s.serverUrl === "string" &&
     typeof s.maxHeight === "string" &&
-    MAX_HEIGHTS.includes(s.maxHeight) &&
+    isMaxHeight(s.maxHeight) &&
     typeof s.codec === "string" &&
-    CODECS.includes(s.codec) &&
+    isCodec(s.codec) &&
     typeof s.mpvArgs === "string" &&
     typeof s.showThumb === "boolean" &&
     typeof s.volume === "number" &&
@@ -66,6 +92,7 @@ function isSettingsShape(value: unknown): value is Settings {
     (s.showThumbButtons === undefined ||
       typeof s.showThumbButtons === "boolean") &&
     (s.notifications === undefined || typeof s.notifications === "boolean") &&
+    (s.siteRules === undefined || isSiteRules(s.siteRules)) &&
     (s.authToken === undefined || typeof s.authToken === "string")
   );
 }
@@ -110,6 +137,12 @@ export default function Options() {
   const [notifications, setNotifications] = useState(
     defaultSettings.notifications,
   );
+  const [siteRules, setSiteRules] = useState<SiteRules>({});
+  const [ruleHost, setRuleHost] = useState("");
+  const [ruleMaxHeight, setRuleMaxHeight] = useState<string>(
+    defaultSettings.maxHeight,
+  );
+  const [ruleCodec, setRuleCodec] = useState<string>(defaultSettings.codec);
   const [discovering, setDiscovering] = useState(false);
   const [discovered, setDiscovered] = useState<boolean | null>(null);
   const [serverInfo, setServerInfo] = useState<DiscoveryResult | null>(null);
@@ -140,6 +173,11 @@ export default function Options() {
     setShowSaveButton(s.showSaveButton ?? defaultSettings.showSaveButton);
     setShowThumbButtons(s.showThumbButtons ?? defaultSettings.showThumbButtons);
     setNotifications(s.notifications ?? defaultSettings.notifications);
+    setSiteRules(sanitizeSiteRules(s.siteRules));
+    // Start a new rule from the current global preference rather than the
+    // factory default.
+    setRuleMaxHeight(s.maxHeight);
+    setRuleCodec(s.codec);
   }, []);
 
   const currentSettings = (): Settings => ({
@@ -157,6 +195,7 @@ export default function Options() {
     showSaveButton,
     showThumbButtons,
     notifications,
+    siteRules,
   });
   const currentRef = useRef(currentSettings);
   currentRef.current = currentSettings;
@@ -261,6 +300,35 @@ export default function Options() {
       toast.success("Reset to defaults.");
     });
     applySettings(defaultSettings);
+  };
+
+  const addSiteRule = () => {
+    const host = normalizeHost(ruleHost);
+    if (!host) {
+      toast.error("Enter a hostname, for example music.youtube.com.");
+      return;
+    }
+    setSiteRules((rules) => ({
+      ...rules,
+      [host]: { maxHeight: ruleMaxHeight, codec: ruleCodec },
+    }));
+    setRuleHost("");
+  };
+
+  const updateSiteRule = (host: string, patch: Partial<SiteRule>) => {
+    setSiteRules((rules) => {
+      const rule = rules[host];
+      if (!rule) return rules;
+      return { ...rules, [host]: { ...rule, ...patch } };
+    });
+  };
+
+  const removeSiteRule = (host: string) => {
+    setSiteRules((rules) => {
+      const next = { ...rules };
+      delete next[host];
+      return next;
+    });
   };
 
   const restoreOptions = useCallback(async () => {
@@ -538,7 +606,8 @@ export default function Options() {
           </Label>
         </div>
 
-        {maxHeight === "a" && (
+        {(maxHeight === "a" ||
+          Object.values(siteRules).some((rule) => rule.maxHeight === "a")) && (
           <div className="flex items-center space-x-2">
             <Checkbox
               id="show-thumb"
@@ -550,6 +619,138 @@ export default function Options() {
             </Label>
           </div>
         )}
+      </Section>
+
+      <Section title="Per-site playback">
+        <p className="text-xs text-muted-foreground">
+          Override the resolution and codec above for one site. A rule for
+          youtube.com also applies to music.youtube.com; sites without a rule
+          keep the global preferences.
+        </p>
+
+        {Object.entries(siteRules).length > 0 && (
+          <div className="space-y-2">
+            {Object.entries(siteRules)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([host, rule]) => (
+                <div
+                  key={host}
+                  className="flex flex-wrap items-center gap-2 rounded-md border p-2"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-sm">
+                    {host}
+                  </span>
+                  <Select
+                    value={rule.maxHeight}
+                    onValueChange={(value) => {
+                      if (value) updateSiteRule(host, { maxHeight: value });
+                    }}
+                  >
+                    <SelectTrigger
+                      className="w-32"
+                      aria-label={`Resolution for ${host}`}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MAX_HEIGHTS.map((height) => (
+                        <SelectItem key={height} value={height}>
+                          {MAX_HEIGHT_LABELS[height]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={rule.codec}
+                    onValueChange={(value) => {
+                      if (value) updateSiteRule(host, { codec: value });
+                    }}
+                  >
+                    <SelectTrigger
+                      className="w-28"
+                      aria-label={`Codec for ${host}`}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CODECS.map((codec) => (
+                        <SelectItem key={codec} value={codec}>
+                          {CODEC_LABELS[codec]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground hover:text-destructive"
+                    title={`Remove the rule for ${host}`}
+                    onClick={() => removeSiteRule(host)}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-40 flex-1 space-y-1">
+            <Label htmlFor="site-rule-host">Add a site</Label>
+            <Input
+              id="site-rule-host"
+              placeholder="music.youtube.com"
+              value={ruleHost}
+              onChange={(event) => setRuleHost(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addSiteRule();
+                }
+              }}
+            />
+          </div>
+          <Select
+            value={ruleMaxHeight}
+            onValueChange={(value) => {
+              if (value) setRuleMaxHeight(value);
+            }}
+          >
+            <SelectTrigger
+              className="w-32"
+              aria-label="Resolution for the new rule"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MAX_HEIGHTS.map((height) => (
+                <SelectItem key={height} value={height}>
+                  {MAX_HEIGHT_LABELS[height]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={ruleCodec}
+            onValueChange={(value) => {
+              if (value) setRuleCodec(value);
+            }}
+          >
+            <SelectTrigger className="w-28" aria-label="Codec for the new rule">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CODECS.map((codec) => (
+                <SelectItem key={codec} value={codec}>
+                  {CODEC_LABELS[codec]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={addSiteRule}>
+            Add
+          </Button>
+        </div>
       </Section>
 
       <Section title="On-page controls">

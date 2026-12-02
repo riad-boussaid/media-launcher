@@ -8,6 +8,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Playback preferences can now be set per site. A rule remembers a resolution
+  and codec for a host — `music.youtube.com`, say — so a music site can open
+  audio-only while video sites keep the global maximum. Rules apply to the
+  host's subdomains, the most specific rule wins, and anything without a rule
+  falls back to the global settings. The extension's options page lists the
+  rules with inline resolution and codec pickers, plus an add field that
+  accepts a pasted URL as readily as a bare hostname.
 - The Play and Save buttons now reach sites that have no known action row. Kick's
   buttons sit inline beside its Follow and Subscribe buttons, sharing their
   48px height, corner radius and shorter "Play" label so the row reads as one
