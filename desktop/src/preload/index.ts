@@ -53,6 +53,10 @@ const api = {
     refresh: (id: string) => ipcRenderer.invoke("watchLater:refresh", id),
     exportFile: () => ipcRenderer.invoke("watchLater:export"),
     importFile: () => ipcRenderer.invoke("watchLater:import"),
+    importPlaylist: (url: string) =>
+      ipcRenderer.invoke("watchLater:importPlaylist", url),
+    undoImport: (addedIds: string[], taggedIds: string[]) =>
+      ipcRenderer.invoke("watchLater:undoImport", addedIds, taggedIds),
   },
   player: {
     check: (exe: string) => ipcRenderer.invoke("player:check", exe),

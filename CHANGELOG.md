@@ -8,6 +8,19 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- Watch Later can import a whole playlist. Paste a YouTube or Vimeo playlist
+  URL and every entry is saved at once in playlist order; videos already saved
+  are skipped and reported, and a playlist longer than the resolver's 200-entry
+  first page says how many of the total were added.
+- Imported playlists can be shown as groups. A "Group by playlist" view lists
+  each import under its playlist in source order, with Play all, Queue all, and
+  Remove actions; videos saved on their own sit under "Saved individually".
+  Re-importing folds videos that were already saved individually into the group,
+  and the import toast can undo the whole batch.
+- Playlists can be saved straight from the browser. A "Save playlist" chip joins
+  the YouTube action row on playlist pages and watch pages opened from one, the
+  popup offers the same action for a playlist tab, and the right-click menu adds
+  "Save Playlist to Watch Later" on YouTube and Vimeo.
 - Watch Later and History can be filtered by site. The picker lists the hosts
   actually present — youtube.com, vimeo.com, and anything else — with counts,
   remembers the choice between launches, and combines with search and each

@@ -55,6 +55,7 @@ import {
   getWatchLater,
   getWatchLaterStatus,
   importWatchLaterEntries,
+  importWatchLaterPlaylist,
   initDatabase,
   loadMorePlaylist,
   moveQueueItem,
@@ -85,6 +86,7 @@ import {
   toggleMute,
   togglePause,
   toggleWatchLater,
+  undoWatchLaterImport,
 } from "./store";
 import { createTray, destroyTray, refreshTrayMenu } from "./tray";
 import { checkAppUpdate, getAppUpdateState } from "./updates";
@@ -342,6 +344,25 @@ if (!gotTheLock) {
         return { error: message };
       }
     });
+    ipcMain.handle("watchLater:importPlaylist", async (_event, url: string) => {
+      try {
+        return await importWatchLaterPlaylist(url);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { error: message };
+      }
+    });
+    ipcMain.handle(
+      "watchLater:undoImport",
+      async (_event, addedIds: string[], taggedIds: string[]) => {
+        try {
+          return await undoWatchLaterImport(addedIds, taggedIds);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          return { error: message };
+        }
+      },
+    );
     ipcMain.handle("player:check", async (_event, exe) =>
       checkPlayerExists(exe),
     );

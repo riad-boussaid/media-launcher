@@ -20,6 +20,7 @@ import {
   getPlayerStatus,
   getWatchLater,
   importWatchLater,
+  importWatchLaterPlaylist,
   openExternal,
   playWatchLater,
   queueUrl,
@@ -28,6 +29,7 @@ import {
   reorderWatchLater,
   replayUrl,
   resetWatchLaterProgress,
+  undoWatchLaterImport,
 } from "../lib/api";
 import { formatTime, hostOf, relativeTime } from "../lib/format";
 
@@ -45,9 +47,21 @@ type RowAction =
   | "remove";
 type ToastState = { msg: string; variant: string; undo?: () => void };
 
+/** Enough of a shape check to prefill the import field from the clipboard. */
+function looksLikePlaylistUrl(value: string): boolean {
+  if (!/^https?:\/\//i.test(value)) return false;
+  if (!/(youtube\.com|youtu\.be|vimeo\.com)/i.test(value)) return false;
+  return (
+    /[?&]list=/.test(value) ||
+    /\/playlist\b/.test(value) ||
+    /\/albums\//.test(value)
+  );
+}
+
 const SORT_KEY = "ml-later-sort";
 const CONTINUE_KEY = "ml-later-continue";
 const HIDE_SHORTS_KEY = "ml-later-hide-shorts";
+const GROUP_KEY = "ml-later-group";
 const SITE_KEY = "ml-later-site";
 
 const DELETE_UNDO_MS = 5000;
@@ -155,6 +169,12 @@ export default function WatchLater({
   const [hideShorts, setHideShorts] = useState(
     () => localStorage.getItem(HIDE_SHORTS_KEY) === "1",
   );
+  const [groupByPlaylist, setGroupByPlaylist] = useState(
+    () => localStorage.getItem(GROUP_KEY) === "1",
+  );
+  const [collapsedPlaylists, setCollapsedPlaylists] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [watchedOpen, setWatchedOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -165,6 +185,9 @@ export default function WatchLater({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [menuUp, setMenuUp] = useState(false);
   const [pageMenuOpen, setPageMenuOpen] = useState(false);
+  const [playlistImportOpen, setPlaylistImportOpen] = useState(false);
+  const [playlistUrl, setPlaylistUrl] = useState("");
+  const [playlistImporting, setPlaylistImporting] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -347,22 +370,84 @@ export default function WatchLater({
     .map((item) => item.id);
   const allSelected =
     selectableRows.length > 0 && selectedIds.length === selectableRows.length;
-  const rows: Array<
+  type WatchLaterRow =
     | { kind: "item"; item: WatchLaterEntry }
     | { kind: "watched-header"; count: number }
-  > = groupWatched
-    ? [
-        ...activeRows.map((item) => ({ kind: "item" as const, item })),
-        ...(watchedRows.length > 0
-          ? [
-              { kind: "watched-header" as const, count: watchedRows.length },
-              ...(watchedOpen
-                ? watchedRows.map((item) => ({ kind: "item" as const, item }))
-                : []),
-            ]
-          : []),
-      ]
-    : visible.map((item) => ({ kind: "item" as const, item }));
+    | {
+        kind: "playlist-header";
+        playlistId: string | null;
+        title: string;
+        ids: string[];
+      };
+  const watchedSection: WatchLaterRow[] =
+    watchedRows.length > 0
+      ? [
+          { kind: "watched-header", count: watchedRows.length },
+          ...(watchedOpen
+            ? watchedRows.map((item) => ({ kind: "item" as const, item }))
+            : []),
+        ]
+      : [];
+
+  let rows: WatchLaterRow[];
+  if (!groupWatched) {
+    rows = visible.map((item) => ({ kind: "item", item }));
+  } else if (!groupByPlaylist) {
+    rows = [
+      ...activeRows.map((item) => ({ kind: "item" as const, item })),
+      ...watchedSection,
+    ];
+  } else {
+    // Group by source playlist; a playlist's tracks keep their source order and
+    // videos saved on their own sit in a final section.
+    const groups = new Map<
+      string,
+      { title: string; items: WatchLaterEntry[] }
+    >();
+    const individual: WatchLaterEntry[] = [];
+    for (const item of activeRows) {
+      if (item.playlistId) {
+        const group = groups.get(item.playlistId) ?? {
+          title: item.playlistTitle || "Playlist",
+          items: [],
+        };
+        group.items.push(item);
+        groups.set(item.playlistId, group);
+      } else {
+        individual.push(item);
+      }
+    }
+    const grouped: WatchLaterRow[] = [];
+    for (const [playlistId, group] of groups) {
+      grouped.push({
+        kind: "playlist-header",
+        playlistId,
+        title: group.title,
+        ids: group.items.map((item) => item.id),
+      });
+      if (!collapsedPlaylists.has(playlistId)) {
+        group.items
+          .sort((a, b) => (a.playlistIndex ?? 0) - (b.playlistIndex ?? 0))
+          .forEach((item) => {
+            grouped.push({ kind: "item", item });
+          });
+      }
+    }
+    if (individual.length > 0) {
+      grouped.push({
+        kind: "playlist-header",
+        playlistId: null,
+        title: "Saved individually",
+        ids: individual.map((item) => item.id),
+      });
+      if (!collapsedPlaylists.has("__individual")) {
+        individual.forEach((item) => {
+          grouped.push({ kind: "item", item });
+        });
+      }
+    }
+    rows = [...grouped, ...watchedSection];
+  }
 
   const visibleProgressCount = visible.filter(isInProgress).length;
   const reorderBlocked =
@@ -554,6 +639,11 @@ export default function WatchLater({
   const changeSort = (value: SortMode) => {
     setSort(value);
     localStorage.setItem(SORT_KEY, value);
+    // Custom order is a flat list; keep the view mode honest.
+    if (value === "custom" && groupByPlaylist) {
+      setGroupByPlaylist(false);
+      localStorage.setItem(GROUP_KEY, "0");
+    }
     setSelected(new Set());
     setMenuId(null);
     setPageMenuOpen(false);
@@ -588,6 +678,46 @@ export default function WatchLater({
     }
     setSelected(new Set());
     setPageMenuOpen(false);
+  };
+
+  const changeGroupByPlaylist = (value: boolean) => {
+    setGroupByPlaylist(value);
+    localStorage.setItem(GROUP_KEY, value ? "1" : "0");
+    // Grouped rows follow playlist order, so custom ordering has to give way.
+    if (value && sort === "custom") {
+      setSort("newest");
+      localStorage.setItem(SORT_KEY, "newest");
+    }
+    setSelected(new Set());
+    setPageMenuOpen(false);
+  };
+
+  const togglePlaylistGroup = (key: string) => {
+    setCollapsedPlaylists((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleRemovePlaylistGroup = (ids: string[], title: string) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setItems((prev) => prev.filter((entry) => !idSet.has(entry.id)));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => {
+        next.delete(id);
+      });
+      return next;
+    });
+    scheduleDelete(
+      ids,
+      ids.length === 1
+        ? `Removed 1 video from ${title}`
+        : `Removed ${ids.length} videos from ${title}`,
+    );
   };
 
   const changeSearch = (value: string) => {
@@ -899,6 +1029,92 @@ export default function WatchLater({
     }
   };
 
+  const handlePastePlaylist = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) setPlaylistUrl(text);
+    } catch {
+      showToast("Clipboard unavailable", "toast-error");
+    }
+  };
+
+  const openPlaylistImport = () => {
+    setPageMenuOpen(false);
+    setPlaylistImportOpen(true);
+    if (playlistUrl.trim()) return;
+    // Prefill when the clipboard already holds a playlist link, so copying a
+    // URL and choosing Import playlist is enough.
+    void navigator.clipboard
+      .readText()
+      .then((text) => {
+        const candidate = text.trim();
+        if (looksLikePlaylistUrl(candidate)) setPlaylistUrl(candidate);
+      })
+      .catch(() => {});
+  };
+
+  const handleImportPlaylist = async () => {
+    const url = playlistUrl.trim();
+    if (!url || playlistImporting) return;
+    setPlaylistImporting(true);
+    try {
+      const res = await importWatchLaterPlaylist(url);
+      if (res.error) {
+        showToast(`Import failed: ${res.error}`, "toast-error");
+        return;
+      }
+      await load();
+      setPlaylistImportOpen(false);
+      setPlaylistUrl("");
+      const imported = res.imported ?? 0;
+      const tagged = res.tagged ?? 0;
+      const skipped = res.skipped ?? 0;
+      const resolved = res.resolved ?? imported + tagged + skipped;
+      const title = res.playlistTitle
+        ? `“${res.playlistTitle}”`
+        : "the playlist";
+      const parts: string[] = [];
+      if (imported > 0) {
+        parts.push(
+          `Added ${imported} ${imported === 1 ? "video" : "videos"} from ${title}`,
+        );
+      }
+      if (tagged > 0) {
+        parts.push(
+          `${tagged} existing ${tagged === 1 ? "video" : "videos"} linked`,
+        );
+      }
+      if (parts.length === 0) {
+        parts.push(`All videos in ${title} were already saved`);
+      }
+      if (skipped > 0 && imported + tagged > 0) {
+        parts.push(`${skipped} already saved`);
+      }
+      if (res.truncated && res.total) {
+        parts.push(`first ${resolved} of ${res.total}`);
+      }
+      const addedIds = res.addedIds ?? [];
+      const taggedIds = res.taggedIds ?? [];
+      const undo =
+        addedIds.length + taggedIds.length > 0
+          ? () => {
+              void undoWatchLaterImport(addedIds, taggedIds)
+                .then(() => load())
+                .catch(() => showToast("Could not undo import", "toast-error"));
+            }
+          : undefined;
+      showToast(
+        parts.join(" · "),
+        imported + tagged > 0 ? "toast-success" : "toast-error",
+        undo,
+      );
+    } catch {
+      showToast("Import failed", "toast-error");
+    } finally {
+      setPlaylistImporting(false);
+    }
+  };
+
   const toggleRowMenu = (
     item: WatchLaterEntry,
     event: MouseEvent<HTMLButtonElement>,
@@ -979,6 +1195,68 @@ export default function WatchLater({
           </button>
         )}
       </div>
+
+      {playlistImportOpen && (
+        <form
+          className="mb-3 flex flex-wrap items-center gap-2 rounded-[10px] border border-border-strong bg-card p-2.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleImportPlaylist();
+          }}
+        >
+          <div className="relative min-w-[200px] flex-1">
+            <input
+              type="text"
+              value={playlistUrl}
+              onChange={(event) => setPlaylistUrl(event.target.value)}
+              placeholder="Paste a YouTube or Vimeo playlist URL…"
+              aria-label="Playlist URL"
+              className="h-9 w-full rounded-lg border border-border bg-surface pl-3 pr-10 text-[13px] text-text outline-none transition-colors placeholder:text-muted focus:border-accent/50 focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_10%,transparent)]"
+              spellCheck={false}
+              disabled={playlistImporting}
+            />
+            {playlistUrl ? (
+              <button
+                type="button"
+                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-text"
+                aria-label="Clear playlist URL"
+                disabled={playlistImporting}
+                onClick={() => setPlaylistUrl("")}
+              >
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-text"
+                aria-label="Paste from clipboard"
+                disabled={playlistImporting}
+                onClick={() => void handlePastePlaylist()}
+              >
+                <ClipboardIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            className="btn-primary btn-sm"
+            disabled={playlistImporting || !playlistUrl.trim()}
+          >
+            {playlistImporting ? "Importing…" : "Import playlist"}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            disabled={playlistImporting}
+            onClick={() => {
+              setPlaylistImportOpen(false);
+              setPlaylistUrl("");
+            }}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
 
       {items.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -1119,7 +1397,20 @@ export default function WatchLater({
                   checked={hideShorts}
                   onClick={() => changeHideShorts(!hideShorts)}
                 />
+                <MenuItem
+                  icon={<BookmarkIcon />}
+                  label="Group by playlist"
+                  checked={groupByPlaylist}
+                  hint="Show imported videos under their playlist"
+                  onClick={() => changeGroupByPlaylist(!groupByPlaylist)}
+                />
                 <div className="my-1 h-px bg-border" />
+                <MenuItem
+                  icon={<QueueIcon />}
+                  label="Import playlist"
+                  hint="Add every video from a YouTube or Vimeo playlist"
+                  onClick={openPlaylistImport}
+                />
                 <MenuItem
                   icon={<UploadIcon />}
                   label="Import from JSON"
@@ -1299,13 +1590,22 @@ export default function WatchLater({
                 : "Reset filters"}
             </button>
           ) : items.length === 0 ? (
-            <button
-              type="button"
-              className="btn-ghost btn-sm mt-3"
-              onClick={() => void handleImport()}
-            >
-              Import from JSON
-            </button>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={openPlaylistImport}
+              >
+                Import playlist
+              </button>
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={() => void handleImport()}
+              >
+                Import from JSON
+              </button>
+            </div>
           ) : hiddenByShorts ? (
             <button
               type="button"
@@ -1339,6 +1639,66 @@ export default function WatchLater({
                   </span>
                   <span className="h-px flex-1 bg-border" />
                 </button>
+              );
+            }
+            if (row.kind === "playlist-header") {
+              const key = row.playlistId ?? "__individual";
+              const collapsed = collapsedPlaylists.has(key);
+              return (
+                <div
+                  key={`playlist-${key}`}
+                  className="mb-1 mt-3 flex items-center gap-2 px-1"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={!collapsed}
+                    className="flex min-w-0 items-center gap-2 text-xs font-semibold text-text-dim transition-colors hover:text-text"
+                    onClick={() => togglePlaylistGroup(key)}
+                  >
+                    <ChevronDownIcon
+                      className={`h-3.5 w-3.5 flex-none transition-transform ${
+                        collapsed ? "-rotate-90" : ""
+                      }`}
+                    />
+                    <span className="truncate">{row.title}</span>
+                    <span className="text-[11px] font-normal tabular-nums text-muted">
+                      {row.ids.length}
+                    </span>
+                  </button>
+                  <span className="h-px flex-1 bg-border" />
+                  <button
+                    type="button"
+                    className="grid h-7 w-7 flex-none place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-text"
+                    title={`Play all in ${row.title}`}
+                    aria-label={`Play all in ${row.title}`}
+                    onClick={() => void handlePlayMany(row.ids)}
+                  >
+                    <PlayIcon className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="grid h-7 w-7 flex-none place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-text disabled:opacity-40"
+                    title={`Queue all in ${row.title}`}
+                    aria-label={`Queue all in ${row.title}`}
+                    disabled={!canQueue || row.ids.length === 0}
+                    onClick={() => void handleQueueMany(row.ids)}
+                  >
+                    <QueueIcon className="h-3.5 w-3.5" />
+                  </button>
+                  {row.playlistId && (
+                    <button
+                      type="button"
+                      className="grid h-7 w-7 flex-none place-items-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      title={`Remove ${row.title} from Watch Later`}
+                      aria-label={`Remove ${row.title} from Watch Later`}
+                      onClick={() =>
+                        handleRemovePlaylistGroup(row.ids, row.title)
+                      }
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               );
             }
             const item = row.item;
@@ -1854,6 +2214,15 @@ function XIcon({ className }: { className?: string }): JSX.Element {
   return (
     <Icon className={className}>
       <path d="M18 6 6 18M6 6l12 12" />
+    </Icon>
+  );
+}
+
+function ClipboardIcon({ className }: { className?: string }): JSX.Element {
+  return (
+    <Icon className={className}>
+      <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
     </Icon>
   );
 }

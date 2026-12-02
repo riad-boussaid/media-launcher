@@ -208,6 +208,93 @@ export async function sendUrl(
   }
 }
 
+export interface PlaylistImportResult {
+  success: boolean;
+  imported?: number;
+  tagged?: number;
+  skipped?: number;
+  total?: number;
+  truncated?: boolean;
+  playlistTitle?: string;
+  error?: string;
+}
+
+/**
+ * Saves every video in a YouTube/Vimeo playlist to Watch Later. The server
+ * resolves the playlist with yt-dlp, so this can take longer than a send.
+ */
+export async function importPlaylist(
+  url: string,
+): Promise<PlaylistImportResult> {
+  const opts = await getSettings();
+  const serverUrl = await getServerUrl();
+  if (!serverUrl) {
+    return { success: false, error: "Server not found. Check options." };
+  }
+  try {
+    const res = await fetch(`${serverUrl}/watch-later/import-playlist`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${opts.authToken}`,
+      },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(35000),
+    });
+    if (res.status === 401) {
+      return {
+        success: false,
+        error: "Unauthorized — paste the server token in options.",
+      };
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      let detail = text;
+      try {
+        const parsed = JSON.parse(text) as { err?: unknown };
+        if (typeof parsed.err === "string") detail = parsed.err;
+      } catch {
+        /* keep the raw body */
+      }
+      return {
+        success: false,
+        error: detail || `Server error: ${res.status}`,
+      };
+    }
+    const data: unknown = await res.json().catch(() => null);
+    const record =
+      data && typeof data === "object"
+        ? (data as Record<string, unknown>)
+        : null;
+    const count = (value: unknown): number =>
+      typeof value === "number" ? value : 0;
+    return {
+      success: true,
+      imported: count(record?.imported),
+      tagged: count(record?.tagged),
+      skipped: count(record?.skipped),
+      total: count(record?.total),
+      truncated: record?.truncated === true,
+      playlistTitle:
+        typeof record?.playlistTitle === "string"
+          ? record.playlistTitle
+          : undefined,
+    };
+  } catch (error) {
+    cachedServerUrl = null;
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      return {
+        success: false,
+        error: "Playlist import timed out. Is the server running?",
+      };
+    }
+    return {
+      success: false,
+      error: `Connection failed: ${(error as Error).message}`,
+    };
+  }
+}
+
 export interface HistoryEntry {
   id: string;
   url: string;

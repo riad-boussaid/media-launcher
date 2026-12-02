@@ -1,4 +1,4 @@
-import { getServerHealthInfo, sendUrl } from "@shared/api";
+import { getServerHealthInfo, importPlaylist, sendUrl } from "@shared/api";
 import { EXPECTED_SERVER_API_VERSION } from "@shared/discovery";
 import { ext } from "@shared/ext";
 import {
@@ -158,6 +158,7 @@ export default function Popup({
   } | null>(null);
   const [queueing, setQueueing] = useState(false);
   const [sending, setSending] = useState(false);
+  const [importingPlaylist, setImportingPlaylist] = useState(false);
   const [serverStatus, setServerStatus] = useState<ServerStatus>("checking");
   const [serverInfo, setServerInfo] = useState<{
     version?: string;
@@ -352,10 +353,41 @@ export default function Popup({
     }
   };
 
+  const handleImportPlaylist = async () => {
+    if (!tabUrl.trim() || importingPlaylist) return;
+    setImportingPlaylist(true);
+    setStatus(null);
+    try {
+      const result = await importPlaylist(tabUrl);
+      if (!result.success) {
+        setStatus({
+          success: false,
+          error: result.error ?? "Could not save the playlist",
+        });
+        return;
+      }
+      const imported = result.imported ?? 0;
+      const tagged = result.tagged ?? 0;
+      const skipped = result.skipped ?? 0;
+      const parts: string[] = [];
+      if (imported > 0) {
+        parts.push(`Saved ${imported} ${imported === 1 ? "video" : "videos"}`);
+      }
+      if (tagged > 0) parts.push(`linked ${tagged} existing`);
+      if (parts.length === 0) parts.push("All videos were already saved");
+      if (skipped > 0 && imported + tagged > 0) {
+        parts.push(`${skipped} already saved`);
+      }
+      setStatus({ success: true, message: parts.join(" · ") });
+      setTimeout(() => setStatus(null), 3000);
+    } finally {
+      setImportingPlaylist(false);
+    }
+  };
+
   const handleRemove = async (id: string) => {
     setHistory(await removeEntry(id));
   };
-
   const handleRemoveLater = async (id: string) => {
     const list = await removeLater(id);
     if (list) setLater(list);
@@ -742,6 +774,23 @@ export default function Popup({
                 )}
               </Button>
             </div>
+
+            {isPlaylist && (
+              <Button
+                variant="outline"
+                className="h-9 w-full gap-1.5"
+                onClick={() => void handleImportPlaylist()}
+                disabled={importingPlaylist || sending}
+                title="Save every video in this playlist to Watch Later"
+              >
+                {importingPlaylist ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <ListPlus className="size-4" />
+                )}
+                {importingPlaylist ? "Saving playlist…" : "Save playlist"}
+              </Button>
+            )}
           </>
         ) : (
           <>

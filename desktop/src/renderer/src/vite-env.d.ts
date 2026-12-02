@@ -55,6 +55,10 @@ interface WatchLaterEntry {
   availability?: string;
   /** Badge text for `availability`, derived by the server. */
   availabilityLabel?: string;
+  /** Source playlist for imported rows (null when saved on its own). */
+  playlistId?: string | null;
+  playlistTitle?: string | null;
+  playlistIndex?: number | null;
   /** Full explanation for the badge, derived by the server. */
   availabilityMessage?: string;
 }
@@ -73,6 +77,20 @@ interface WatchLaterTransferResult {
   count?: number;
   imported?: number;
   skipped?: number;
+  error?: string;
+}
+
+interface WatchLaterPlaylistImportResult {
+  imported?: number;
+  tagged?: number;
+  skipped?: number;
+  resolved?: number;
+  total?: number;
+  truncated?: boolean;
+  playlistId?: string;
+  playlistTitle?: string;
+  addedIds?: string[];
+  taggedIds?: string[];
   error?: string;
 }
 
@@ -218,6 +236,11 @@ interface ElectronAPI {
     refresh: (id: string) => Promise<WatchLaterRefreshResult>;
     exportFile: () => Promise<WatchLaterTransferResult>;
     importFile: () => Promise<WatchLaterTransferResult>;
+    importPlaylist: (url: string) => Promise<WatchLaterPlaylistImportResult>;
+    undoImport: (
+      addedIds: string[],
+      taggedIds: string[],
+    ) => Promise<WatchLaterEntry[]>;
   };
   player: {
     check: (exe: string) => Promise<boolean>;

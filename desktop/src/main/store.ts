@@ -35,6 +35,10 @@ export interface WatchLaterEntry {
   availability?: string;
   /** Badge text for `availability`, derived by the server. */
   availabilityLabel?: string;
+  /** Source playlist for imported rows (null when saved on its own). */
+  playlistId?: string | null;
+  playlistTitle?: string | null;
+  playlistIndex?: number | null;
   /** Full explanation for the badge, derived by the server. */
   availabilityMessage?: string;
 }
@@ -450,6 +454,40 @@ export async function importWatchLaterEntries(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ entries }),
+  });
+}
+
+export interface WatchLaterPlaylistImportResult {
+  imported: number;
+  tagged: number;
+  skipped: number;
+  resolved: number;
+  total: number;
+  truncated: boolean;
+  playlistId: string;
+  playlistTitle: string;
+  addedIds: string[];
+  taggedIds: string[];
+}
+
+export async function importWatchLaterPlaylist(
+  url: string,
+): Promise<WatchLaterPlaylistImportResult> {
+  return api<WatchLaterPlaylistImportResult>("/watch-later/import-playlist", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+}
+
+export async function undoWatchLaterImport(
+  addedIds: string[],
+  taggedIds: string[],
+): Promise<WatchLaterEntry[]> {
+  return api<WatchLaterEntry[]>("/watch-later/undo-import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ addedIds, taggedIds }),
   });
 }
 

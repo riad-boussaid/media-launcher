@@ -3,7 +3,7 @@ import {
   type ActionButtonVariant,
   createActionButton,
 } from "@shared/action-button";
-import { applyButtonTheme } from "@shared/button-theme";
+import { applyButtonTheme, type ButtonTheme } from "@shared/button-theme";
 import { ext } from "@shared/ext";
 import {
   createSaveButton,
@@ -24,11 +24,54 @@ import { canonicalizeUrl, isPlaylistUrl } from "@shared/url";
 // site definition once instead of per mutation / per anchor.
 const PAGE_SITE = siteForHost(location.hostname);
 
+/**
+ * YouTube's 2025 playlist page (pageHeaderRenderer) puts its actions in a
+ * narrow left column instead of a full-width row. Pills overflow there, so the
+ * injected controls borrow the site's circular icon-button shape.
+ */
+function isNarrowPlaylistHeader(): boolean {
+  if (location.pathname !== "/playlist") return false;
+  // The new header keeps a hidden legacy ytd-playlist-header-renderer in the
+  // DOM, so detect the visible pageHeaderRenderer actions instead.
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      "yt-page-header-renderer yt-flexible-actions-view-model",
+    ),
+  ].some((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  });
+}
+
+function pageButtonTheme(site: Site | null): ButtonTheme | undefined {
+  if (!isNarrowPlaylistHeader()) return site?.buttonTheme;
+  // Media Launcher's teal, not YouTube's neutral icon chips: the pair should
+  // read as ours at a glance beside Play all / Save / Share.
+  return {
+    ...site?.buttonTheme,
+    iconOnly: true,
+    iconSurface: "#0f766e",
+    iconSurfaceHover: "#115e59",
+    iconColor: "#ffffff",
+  };
+}
+
 interface SendResult {
   success: boolean;
   error?: string;
   queuedCount?: number;
   playlistTitle?: string;
+}
+
+interface PlaylistImportResult {
+  success: boolean;
+  imported?: number;
+  tagged?: number;
+  skipped?: number;
+  total?: number;
+  truncated?: boolean;
+  playlistTitle?: string;
+  error?: string;
 }
 
 // MV3 content scripts inherit the page's CORS, so a direct fetch to the
@@ -51,6 +94,29 @@ async function relaySendUrl(
       typeof (response as { success: unknown }).success === "boolean"
     ) {
       return response as SendResult;
+    }
+    return { success: false, error: "No response from background worker" };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function relayImportPlaylist(url: string): Promise<PlaylistImportResult> {
+  try {
+    const response: unknown = await ext.runtime.sendMessage({
+      type: "import-playlist",
+      url,
+    });
+    if (
+      response &&
+      typeof response === "object" &&
+      "success" in response &&
+      typeof (response as { success: unknown }).success === "boolean"
+    ) {
+      return response as PlaylistImportResult;
     }
     return { success: false, error: "No response from background worker" };
   } catch (err) {
@@ -133,6 +199,7 @@ async function relayWatchLaterUrls(): Promise<string[] | null> {
 
 let btn: ActionButton | null = null;
 let saveBtn: SaveButton | null = null;
+let playlistSaveBtn: ActionButton | null = null;
 
 let uiReady = false;
 let showPageButton = true;
@@ -173,6 +240,11 @@ function removeMainButton(): void {
 function removeSaveButton(): void {
   saveBtn?.destroy();
   saveBtn = null;
+}
+
+function removePlaylistSaveButton(): void {
+  playlistSaveBtn?.destroy();
+  playlistSaveBtn = null;
 }
 
 function removePlaylistBadge(): void {
@@ -560,7 +632,9 @@ function injectButton(): void {
       ariaLabel:
         onShorts || site?.buttonTheme?.label
           ? "Play with Media Launcher"
-          : undefined,
+          : isNarrowPlaylistHeader()
+            ? buttonLabel()
+            : undefined,
       onActivate: async ({ queue }) => {
         const url = window.location.href;
         const result = await relaySendUrl(url, queue);
@@ -589,7 +663,7 @@ function injectButton(): void {
   // Re-applied every pass: a page can switch between row and rail layouts.
   applyButtonTheme(
     btn.element,
-    rail ? { ...RAIL_BUTTON_THEME, ...site?.railTheme } : site?.buttonTheme,
+    rail ? { ...RAIL_BUTTON_THEME, ...site?.railTheme } : pageButtonTheme(site),
   );
 
   if (rail && container) {
@@ -696,7 +770,7 @@ function injectSaveButton(): void {
   }
   applyButtonTheme(
     saveBtn.element,
-    rail ? { ...RAIL_SAVE_THEME, ...site?.railTheme } : site?.buttonTheme,
+    rail ? { ...RAIL_SAVE_THEME, ...site?.railTheme } : pageButtonTheme(site),
   );
 
   if (targetVariant === "floating") {
@@ -709,6 +783,62 @@ function injectSaveButton(): void {
     placeInContainer(saveBtn.element, container);
   } else if (targetVariant === "floating" && !saveBtn.element.isConnected) {
     document.body.appendChild(saveBtn.element);
+  }
+}
+
+/**
+ * Playlist pages (and watch pages opened from one) get a "Save playlist" chip
+ * beside the video's own Save button, so the whole list can be imported without
+ * opening the desktop app's Watch Later page.
+ */
+function injectPlaylistSaveButton(): void {
+  const site = PAGE_SITE;
+  if (!site || !isPlaylistUrl(window.location.href)) {
+    removePlaylistSaveButton();
+    return;
+  }
+  const container = findButtonContainer(site);
+  if (!container) {
+    // The action row is rendered late; retry on the next mutation.
+    return;
+  }
+  if (!playlistSaveBtn) {
+    playlistSaveBtn = createActionButton({
+      variant: "inline",
+      label: "Save playlist",
+      ariaLabel: "Save playlist to Watch Later",
+      icon: "save",
+      stateLabels: {
+        sending: "Saving…",
+        sent: "Playlist saved",
+        error: "Couldn't save — retry",
+      },
+      onActivate: async () => {
+        const result = await relayImportPlaylist(window.location.href);
+        playlistSaveBtn?.setHint(
+          result.success || !result.error
+            ? null
+            : `Could not save: ${result.error}`,
+        );
+        return result.success;
+      },
+    });
+  }
+  const baseTheme = pageButtonTheme(site);
+  // The playlist import is the secondary action of the pair: dark chip with a
+  // teal glyph and outline, matching the Save pill's treatment elsewhere.
+  const playlistTheme: ButtonTheme | undefined = isNarrowPlaylistHeader()
+    ? {
+        ...baseTheme,
+        iconSurface: "rgba(15,118,110,0.18)",
+        iconSurfaceHover: "rgba(15,118,110,0.3)",
+        iconColor: "#5eead4",
+        iconBorder: "1px solid rgba(94,234,212,0.45)",
+      }
+    : baseTheme;
+  applyButtonTheme(playlistSaveBtn.element, playlistTheme);
+  if (playlistSaveBtn.element.parentElement !== container) {
+    placeInContainer(playlistSaveBtn.element, container);
   }
 }
 
@@ -959,7 +1089,16 @@ function scheduleButtonRelocation(): void {
       injectButton();
       syncFeedButtons();
     }
-    if (showSaveButton) injectSaveButton();
+    if (showSaveButton) {
+      if (isNarrowPlaylistHeader()) {
+        // The narrow header has no room for a second bookmark; the playlist
+        // import is the useful save action there.
+        removeSaveButton();
+      } else {
+        injectSaveButton();
+      }
+      injectPlaylistSaveButton();
+    }
   });
 }
 
@@ -1398,11 +1537,17 @@ function runInjectors(): void {
   }
 
   if (showSaveButton) {
-    ensureSaveStatus();
-    injectSaveButton();
+    if (isNarrowPlaylistHeader()) {
+      removeSaveButton();
+    } else {
+      ensureSaveStatus();
+      injectSaveButton();
+    }
+    injectPlaylistSaveButton();
   } else {
     removeSaveButton();
     removeThumbnailSaveButtons();
+    removePlaylistSaveButton();
   }
 
   if (showThumbButtons) {

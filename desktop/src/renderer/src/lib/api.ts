@@ -27,6 +27,10 @@ export interface WatchLaterEntry {
   availability?: string;
   /** Badge text for `availability`, derived by the server. */
   availabilityLabel?: string;
+  /** Source playlist for imported rows (null when saved on its own). */
+  playlistId?: string | null;
+  playlistTitle?: string | null;
+  playlistIndex?: number | null;
   /** Full explanation for the badge, derived by the server. */
   availabilityMessage?: string;
 }
@@ -338,6 +342,33 @@ export async function exportWatchLater(): Promise<WatchLaterTransferResult> {
 
 export async function importWatchLater(): Promise<WatchLaterTransferResult> {
   return api.watchLater.importFile();
+}
+
+export interface WatchLaterPlaylistImportResult {
+  imported?: number;
+  tagged?: number;
+  skipped?: number;
+  resolved?: number;
+  total?: number;
+  truncated?: boolean;
+  playlistId?: string;
+  playlistTitle?: string;
+  addedIds?: string[];
+  taggedIds?: string[];
+  error?: string;
+}
+
+export async function importWatchLaterPlaylist(
+  url: string,
+): Promise<WatchLaterPlaylistImportResult> {
+  return api.watchLater.importPlaylist(url);
+}
+
+export async function undoWatchLaterImport(
+  addedIds: string[],
+  taggedIds: string[],
+): Promise<WatchLaterEntry[]> {
+  return api.watchLater.undoImport(addedIds, taggedIds);
 }
 
 export async function deleteWatchLater(id: string): Promise<WatchLaterEntry[]> {

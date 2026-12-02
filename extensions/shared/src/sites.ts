@@ -1,4 +1,13 @@
 import type { ButtonTheme } from "./button-theme";
+import { isPlaylistUrl } from "./url";
+
+/** Cached row added below YouTube's pageHeaderRenderer actions. */
+let youtubePlaylistActionsRow: HTMLElement | null = null;
+
+function isVisibleElement(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
 
 /** A post in a list, with the row its button belongs in and the URL it sends. */
 export interface FeedItem {
@@ -173,8 +182,43 @@ export const SITES: Site[] = [
     // misspelled "complemented", kept as a fallback).
     // Keep this scoped to watch/playlist surfaces: other pages (home shelves)
     // also ship a #top-level-buttons-computed inside their own menus.
-    buttonContainerSelector:
-      "ytd-watch-metadata #top-level-buttons-computed, ytd-watch-metadata #top-level-buttons-complemented, ytd-playlist-header-renderer #top-level-buttons-computed, ytd-playlist-header-renderer #top-level-buttons-complemented, #secondary ytd-video-primary-info-renderer .ytd-video-primary-info-renderer",
+    //
+    // The playlist page moved to pageHeaderRenderer. It keeps a hidden legacy
+    // ytd-playlist-header-renderer around, so a plain querySelector matches a
+    // zero-size container; pick the first *visible* candidate instead. The new
+    // header's action row is too narrow for extra pills, so our controls get
+    // their own row directly below it.
+    resolveButtonContainer: (doc) => {
+      const direct = [
+        ...doc.querySelectorAll<HTMLElement>(
+          "ytd-watch-metadata #top-level-buttons-computed, ytd-watch-metadata #top-level-buttons-complemented, ytd-playlist-header-renderer #top-level-buttons-computed, ytd-playlist-header-renderer #top-level-buttons-complemented, #secondary ytd-video-primary-info-renderer .ytd-video-primary-info-renderer",
+        ),
+      ].find(isVisibleElement);
+      if (direct) return direct;
+      if (!isPlaylistUrl(doc.location.href)) return null;
+
+      const actions = [
+        ...doc.querySelectorAll<HTMLElement>(
+          "yt-page-header-renderer yt-flexible-actions-view-model",
+        ),
+      ].find(isVisibleElement);
+      if (!actions) return null;
+
+      if (youtubePlaylistActionsRow?.isConnected) {
+        return youtubePlaylistActionsRow;
+      }
+      const row = doc.createElement("div");
+      row.className = "ml-playlist-actions";
+      Object.assign(row.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        marginTop: "12px",
+      });
+      actions.insertAdjacentElement("afterend", row);
+      youtubePlaylistActionsRow = row;
+      return row;
+    },
     linkSelector:
       "a[href*='/watch'], a[href*='/shorts/'], a[href*='youtu.be/']",
     // YouTube's action row uses 40px pills with a 20px radius, 14px Roboto

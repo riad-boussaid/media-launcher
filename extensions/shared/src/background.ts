@@ -2,6 +2,7 @@ import {
   addServerWatchLater,
   getServerUrl,
   getServerWatchLater,
+  importPlaylist,
   sendUrl,
   type SendResult,
 } from "@shared/api";
@@ -9,7 +10,7 @@ import { EXPECTED_SERVER_API_VERSION } from "@shared/discovery";
 import { ext } from "@shared/ext";
 import { getSettings, migrateAuthToken } from "@shared/settings";
 import { WATCH_LATER_CACHE_KEY } from "@shared/storage-keys";
-import { canonicalizeUrl } from "@shared/url";
+import { canonicalizeUrl, isPlaylistUrl } from "@shared/url";
 import {
   removeLater,
   saveLater,
@@ -238,6 +239,12 @@ function registerContextMenus(): void {
       title: "Save Media to Watch Later",
       contexts: ["video", "audio"],
     });
+    chrome.contextMenus.create({
+      id: "save-playlist-page",
+      title: "Save Playlist to Watch Later",
+      contexts: ["page"],
+      documentUrlPatterns: ["*://*.youtube.com/*", "*://*.vimeo.com/*"],
+    });
   });
 }
 
@@ -297,6 +304,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         undefined,
         msg.queue === true,
       );
+      sendResponse(result);
+    })();
+    return true;
+  }
+  if (msg?.type === "import-playlist" && typeof msg.url === "string") {
+    void (async () => {
+      const result = await importPlaylist(msg.url as string);
+      if (result.success) {
+        setTemporaryBadge("✓", "#22c55e");
+        const imported = result.imported ?? 0;
+        const tagged = result.tagged ?? 0;
+        const skipped = result.skipped ?? 0;
+        if (imported + tagged > 0) {
+          notify(
+            `Saved ${imported} ${imported === 1 ? "video" : "videos"}${
+              tagged > 0 ? ` (+${tagged} linked)` : ""
+            }${skipped > 0 ? ` · ${skipped} already saved` : ""}`,
+          );
+        } else {
+          notify("All videos in that playlist were already saved");
+        }
+      } else {
+        setTemporaryBadge("✗", "#ef4444");
+        notify(result.error ?? "Playlist import failed");
+      }
       sendResponse(result);
     })();
     return true;
@@ -434,6 +466,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 chrome.contextMenus.onClicked.addListener(async (info) => {
+  if (info.menuItemId === "save-playlist-page") {
+    const url = info.pageUrl;
+    if (!url || !isPlaylistUrl(url)) {
+      notify("This page is not a playlist");
+      return;
+    }
+    const result = await importPlaylist(url);
+    if (result.success) {
+      setTemporaryBadge("✓", "#22c55e");
+      const imported = result.imported ?? 0;
+      const tagged = result.tagged ?? 0;
+      const skipped = result.skipped ?? 0;
+      notify(
+        imported + tagged > 0
+          ? `Saved ${imported} ${imported === 1 ? "video" : "videos"}${
+              tagged > 0 ? ` (+${tagged} linked)` : ""
+            }${skipped > 0 ? ` · ${skipped} already saved` : ""}`
+          : "All videos in that playlist were already saved",
+      );
+    } else {
+      setTemporaryBadge("✗", "#ef4444");
+      notify(result.error ?? "Playlist import failed");
+    }
+    return;
+  }
   if (
     info.menuItemId === "save-page" ||
     info.menuItemId === "save-link" ||

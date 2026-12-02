@@ -14,11 +14,13 @@ import {
   addWatchLater,
   clearHistory,
   clearWatchLater,
+  clearWatchLaterPlaylists,
   createRemoteSession,
   deleteAllRemoteSessions,
   deleteHistory,
   deleteRemoteSession,
   deleteWatchLater,
+  deleteWatchLaterMany,
   findRemoteSession,
   findWatchLater,
   getHistory,
@@ -30,6 +32,7 @@ import {
   resetHistoryProgress,
   setSettings,
   setWatchLaterOrder,
+  setWatchLaterPlaylist,
   updateHistoryEntry,
   updateWatchLaterEntry,
 } from "./db.js";
@@ -73,6 +76,7 @@ import {
 } from "./playlists.js";
 import { clearSavedQueue, readSavedQueue } from "./saved-queue.js";
 import type { WatchLaterEntry } from "./types.js";
+import { canonicalizeUrl } from "./url.js";
 import { API_VERSION, SERVER_VERSION } from "./version.js";
 
 const app = new Hono();
@@ -1203,6 +1207,112 @@ app.post("/watch-later/import", async (c) => {
       setWatchLaterOrder([...ids]);
     }
     return c.json({ imported: ids.size, skipped });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return c.json({ err: message }, 400);
+  }
+});
+
+app.post("/watch-later/import-playlist", async (c) => {
+  try {
+    const { url } = await c.req.json<{ url?: string }>();
+    if (!isUrl(url) || !isPlaylistUrl(url)) {
+      return c.json({ err: "url must be a YouTube or Vimeo playlist" }, 400);
+    }
+    const info = await fetchPlaylistInfo(url);
+    if (!info) {
+      return c.json({ err: "Could not read that playlist" }, 422);
+    }
+
+    // Resolve the saved entries once; a playlist can hold hundreds of entries
+    // and findWatchLater() re-reads the whole list for every call.
+    const saved = new Map(
+      getWatchLater().map((entry) => [canonicalizeUrl(entry.url), entry]),
+    );
+    const addedIds: string[] = [];
+    const taggedIds: string[] = [];
+    let skipped = 0;
+    for (const video of info.entries) {
+      const canonical = canonicalizeUrl(video.url);
+      const current = saved.get(canonical);
+      if (current) {
+        // Already in this playlist (a re-import), or already claimed by another
+        // one; leave both alone rather than moving a video between groups.
+        if (current.playlistId) {
+          skipped += 1;
+          continue;
+        }
+        // Saved on its own before: fold it into the group instead of leaving a
+        // hole in the playlist's order.
+        setWatchLaterPlaylist(current.id, {
+          id: info.id,
+          title: info.title,
+          index: video.playlistIndex,
+        });
+        current.playlistId = info.id;
+        current.playlistTitle = info.title;
+        current.playlistIndex = video.playlistIndex;
+        taggedIds.push(current.id);
+        continue;
+      }
+      const entry = addWatchLater(
+        video.url,
+        video.title,
+        video.thumbnail,
+        undefined,
+        {
+          id: info.id,
+          title: info.title,
+          index: video.playlistIndex,
+        },
+      );
+      saved.set(canonical, entry);
+      addedIds.push(entry.id);
+    }
+
+    // Keep the playlist's order and put the new batch on top without disturbing
+    // the relative order of what was already saved.
+    if (addedIds.length > 0) {
+      const added = new Set(addedIds);
+      const existing = getWatchLater()
+        .filter((entry) => !added.has(entry.id))
+        .map((entry) => entry.id);
+      setWatchLaterOrder([...addedIds, ...existing]);
+    }
+
+    return c.json({
+      imported: addedIds.length,
+      tagged: taggedIds.length,
+      skipped,
+      resolved: info.entries.length,
+      total: info.total,
+      truncated: info.truncated,
+      playlistId: info.id,
+      playlistTitle: info.title,
+      addedIds,
+      taggedIds,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return c.json({ err: message }, 400);
+  }
+});
+
+app.post("/watch-later/undo-import", async (c) => {
+  try {
+    const body = await c.req.json<{
+      addedIds?: unknown;
+      taggedIds?: unknown;
+    }>();
+    const idList = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value
+            .filter((item): item is string => typeof item === "string")
+            .slice(0, 1000)
+        : [];
+    deleteWatchLaterMany(idList(body.addedIds));
+    clearWatchLaterPlaylists(idList(body.taggedIds));
+    return c.json(getWatchLater());
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return c.json({ err: message }, 400);

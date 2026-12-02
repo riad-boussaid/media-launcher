@@ -46,6 +46,11 @@ export const watchLater = sqliteTable("watch_later", {
   isShort: integer("is_short", { mode: "boolean" }).notNull().default(false),
   // Why the video can no longer be fetched ("" = fine or not checked yet).
   availability: text("availability").notNull().default(""),
+  // Source playlist for rows created by "Import playlist"; null when saved
+  // on its own.
+  playlistId: text("playlist_id"),
+  playlistTitle: text("playlist_title"),
+  playlistIndex: integer("playlist_index"),
 });
 
 export const remoteSessions = sqliteTable("remote_sessions", {

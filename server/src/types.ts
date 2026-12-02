@@ -44,6 +44,11 @@ export interface WatchLaterEntry {
   availabilityLabel?: string;
   /** Full explanation for the badge, e.g. for a tooltip. */
   availabilityMessage?: string;
+  /** Source playlist for imported rows (null when saved on its own). */
+  playlistId?: string | null;
+  playlistTitle?: string | null;
+  /** 1-based position in the source playlist. */
+  playlistIndex?: number | null;
   /** Playback progress from history, when the URL has been played. */
   position?: number;
   duration?: number;

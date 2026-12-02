@@ -16,6 +16,8 @@ export interface ActionButtonOptions {
   icon?: Exclude<IconKind, "check" | "alert">;
   /** Returns true when the URL reached the player. */
   onActivate: (options: { queue: boolean }) => Promise<boolean>;
+  /** Overrides the idle-state labels for non-play actions (e.g. "Playlist saved"). */
+  stateLabels?: Partial<Record<Exclude<ActionButtonState, "idle">, string>>;
 }
 
 export interface ActionButton {
@@ -30,7 +32,7 @@ export interface ActionButton {
 const IDLE_AFTER_SENT_MS = 2500;
 const IDLE_AFTER_ERROR_MS = 6000;
 
-type IconKind = "play" | "check" | "alert" | "queue";
+type IconKind = "play" | "check" | "alert" | "queue" | "save";
 
 // Built with createElementNS: some sites (YouTube among them) enforce Trusted
 // Types, which blocks innerHTML / DOMParser string-to-DOM sinks.
@@ -76,6 +78,14 @@ function createSvgIcon(kind: IconKind): SVGSVGElement {
       stroke: "currentColor",
       "stroke-width": "1.6",
       "stroke-linecap": "round",
+    });
+  } else if (kind === "save") {
+    addPath({
+      d: "M4.6 2.6h6.8a1 1 0 0 1 1 1v9.8l-4.4-2.7-4.4 2.7V3.6a1 1 0 0 1 1-1Z",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round",
     });
   } else {
     addPath({
@@ -457,6 +467,7 @@ export function createActionButton({
   ariaLabel,
   icon: idleIcon = "play",
   onActivate,
+  stateLabels: customStateLabels,
 }: ActionButtonOptions): ActionButton {
   const host = document.createElement("span");
   host.className = "ml-action-button";
@@ -543,7 +554,7 @@ export function createActionButton({
   const stateLabels =
     variant === "badge" || variant === "compact"
       ? BADGE_STATE_LABELS
-      : STATE_LABELS;
+      : { ...STATE_LABELS, ...customStateLabels };
 
   function render(): void {
     host.dataset.state = state;

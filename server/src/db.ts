@@ -193,6 +193,15 @@ function migrateAddColumns(sqlite: Database.Database): void {
       "ALTER TABLE watch_later ADD COLUMN availability TEXT NOT NULL DEFAULT ''",
     );
   }
+  if (!watchLaterCols.some((c) => c.name === "playlist_id")) {
+    sqlite.exec("ALTER TABLE watch_later ADD COLUMN playlist_id TEXT");
+  }
+  if (!watchLaterCols.some((c) => c.name === "playlist_title")) {
+    sqlite.exec("ALTER TABLE watch_later ADD COLUMN playlist_title TEXT");
+  }
+  if (!watchLaterCols.some((c) => c.name === "playlist_index")) {
+    sqlite.exec("ALTER TABLE watch_later ADD COLUMN playlist_index INTEGER");
+  }
   const settingsCols = sqlite.prepare("PRAGMA table_info(settings)").all() as {
     name: string;
   }[];
@@ -895,6 +904,7 @@ export function addWatchLater(
   title = "",
   thumbnail = "",
   addedAt?: number,
+  playlist?: { id: string; title: string; index: number },
 ): WatchLaterEntry {
   // Saving the same video from a share link, embed URL, or with tracking
   // parameters should update the existing bookmark rather than add another.
@@ -939,6 +949,9 @@ export function addWatchLater(
     liveStatus: "",
     isShort: isShortUrl(url),
     availability: "",
+    playlistId: playlist?.id ?? null,
+    playlistTitle: playlist?.title ?? null,
+    playlistIndex: playlist?.index ?? null,
   };
   // New saves go to the top of a manual order as well as the newest-first
   // date sort.
@@ -962,6 +975,35 @@ export function setWatchLaterOrder(ids: string[]): void {
       .where(eq(schema.watchLater.id, ids[index]))
       .run();
   }
+}
+
+/** Links an already-saved video to the playlist an import came from. */
+export function setWatchLaterPlaylist(
+  id: string,
+  playlist: { id: string; title: string; index: number | null },
+): void {
+  db.update(schema.watchLater)
+    .set({
+      playlistId: playlist.id,
+      playlistTitle: playlist.title,
+      playlistIndex: playlist.index,
+    })
+    .where(eq(schema.watchLater.id, id))
+    .run();
+}
+
+/** Undoes the playlist tags an import added to videos saved on their own. */
+export function clearWatchLaterPlaylists(ids: string[]): void {
+  if (ids.length === 0) return;
+  db.update(schema.watchLater)
+    .set({ playlistId: null, playlistTitle: null, playlistIndex: null })
+    .where(inArray(schema.watchLater.id, ids))
+    .run();
+}
+
+export function deleteWatchLaterMany(ids: string[]): void {
+  if (ids.length === 0) return;
+  db.delete(schema.watchLater).where(inArray(schema.watchLater.id, ids)).run();
 }
 
 export function deleteWatchLater(id: string): WatchLaterEntry[] {
