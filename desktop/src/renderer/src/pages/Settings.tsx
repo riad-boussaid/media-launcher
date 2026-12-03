@@ -769,6 +769,8 @@ export default function SettingsPage() {
   const extras = pick(["sponsorblock"]);
   const sponsorblock = downloadById.get("sponsorblock");
   const sponsorblockReady = Boolean(sponsorblock && isReady(sponsorblock));
+  const sponsorblockActive =
+    sponsorblockReady && settings?.sponsorblockCategoriesOverride === true;
   const otherPlayers = pick(["iina", "potplayer"]).filter(
     (item) => item.platform !== null || isReady(item),
   );
@@ -1359,25 +1361,39 @@ export default function SettingsPage() {
           />
         </Field>
 
+        <ToggleRow
+          label="Override SponsorBlock categories"
+          description="Off leaves the installed script's own configuration untouched. On makes Media Launcher pass the categories below."
+          checked={settings.sponsorblockCategoriesOverride}
+          onChange={(checked) =>
+            update({ sponsorblockCategoriesOverride: checked })
+          }
+        />
+
         <Field
           label="SponsorBlock categories"
           hint={
-            sponsorblockReady ? (
+            !sponsorblockReady ? (
+              <span className="text-warning">
+                SponsorBlock is not installed — add the script in{" "}
+                <strong>Tools</strong> to use these categories.
+              </span>
+            ) : settings.sponsorblockCategoriesOverride ? (
               <>
                 Uncheck every category to disable it. Extra player arguments
                 still override these.
               </>
             ) : (
-              <span className="text-warning">
-                SponsorBlock is not installed — add the script in{" "}
-                <strong>Tools</strong> to use these categories.
-              </span>
+              <>
+                The script is using its own configuration. Turn on Override
+                above to set categories here.
+              </>
             )
           }
         >
           <div
             className={`grid gap-1.5 sm:grid-cols-2 ${
-              sponsorblockReady ? "" : "pointer-events-none opacity-50"
+              sponsorblockActive ? "" : "pointer-events-none opacity-50"
             }`}
           >
             {SPONSORBLOCK_CATEGORIES.map(({ value, label }) => {
@@ -1393,7 +1409,7 @@ export default function SettingsPage() {
                     type="checkbox"
                     className="h-3.5 w-3.5 accent-accent"
                     checked={selected}
-                    disabled={!sponsorblockReady}
+                    disabled={!sponsorblockActive}
                     onChange={(e) => {
                       const next = new Set(
                         settings.sponsorblockCategories

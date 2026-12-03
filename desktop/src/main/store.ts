@@ -163,6 +163,7 @@ interface ServerSettingsPayload {
   subLang?: string;
   historyLimit?: number;
   sponsorblockCategories?: string;
+  sponsorblockCategoriesOverride?: boolean;
   autoStart?: boolean;
   startMinimized?: boolean;
   resumePlayback?: boolean;
@@ -186,6 +187,8 @@ export async function getSettings(): Promise<Settings> {
       historyLimit: serverSettings.historyLimit ?? 200,
       sponsorblockCategories:
         serverSettings.sponsorblockCategories ?? "sponsor",
+      sponsorblockCategoriesOverride:
+        serverSettings.sponsorblockCategoriesOverride ?? false,
       autoStart: serverSettings.autoStart ?? false,
       startMinimized: serverSettings.startMinimized ?? false,
       resumePlayback: serverSettings.resumePlayback ?? true,
@@ -204,6 +207,7 @@ export async function getSettings(): Promise<Settings> {
       subLang: "",
       historyLimit: 200,
       sponsorblockCategories: "sponsor",
+      sponsorblockCategoriesOverride: false,
       autoStart: false,
       startMinimized: false,
       resumePlayback: true,
@@ -250,6 +254,9 @@ export async function setSettings(
     serverPayload.historyLimit = partial.historyLimit;
   if (partial.sponsorblockCategories !== undefined)
     serverPayload.sponsorblockCategories = partial.sponsorblockCategories;
+  if (partial.sponsorblockCategoriesOverride !== undefined)
+    serverPayload.sponsorblockCategoriesOverride =
+      partial.sponsorblockCategoriesOverride;
   if (partial.autoStart !== undefined)
     serverPayload.autoStart = partial.autoStart;
   if (partial.startMinimized !== undefined)

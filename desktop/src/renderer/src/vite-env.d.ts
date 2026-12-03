@@ -144,6 +144,7 @@ interface ElectronAPI {
       subLang: string;
       historyLimit: number;
       sponsorblockCategories: string;
+      sponsorblockCategoriesOverride: boolean;
       autoStart: boolean;
       startMinimized: boolean;
       resumePlayback: boolean;
@@ -161,6 +162,7 @@ interface ElectronAPI {
       subLang: string;
       historyLimit: number;
       sponsorblockCategories: string;
+      sponsorblockCategoriesOverride: boolean;
       autoStart: boolean;
       startMinimized: boolean;
       resumePlayback: boolean;

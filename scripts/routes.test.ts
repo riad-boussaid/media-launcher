@@ -55,6 +55,7 @@ test("settings and player routes are mounted", async () => {
     subLang?: string;
     historyLimit?: number;
     sponsorblockCategories?: string;
+    sponsorblockCategoriesOverride?: boolean;
   };
   assert.equal(body.player, "mpv");
   assert.equal(body.volume, 100);
@@ -62,6 +63,7 @@ test("settings and player routes are mounted", async () => {
   assert.equal(body.subLang, "");
   assert.equal(body.historyLimit, 200);
   assert.equal(body.sponsorblockCategories, "sponsor");
+  assert.equal(body.sponsorblockCategoriesOverride, false);
 
   const updated = await routes.request("/settings", {
     method: "PUT",
@@ -72,6 +74,7 @@ test("settings and player routes are mounted", async () => {
       subLang: "en,eng",
       historyLimit: 300,
       sponsorblockCategories: "sponsor;selfpromo;bogus;intro",
+      sponsorblockCategoriesOverride: true,
     }),
   });
   assert.equal(updated.status, 200);
@@ -81,12 +84,14 @@ test("settings and player routes are mounted", async () => {
     subLang: string;
     historyLimit: number;
     sponsorblockCategories: string;
+    sponsorblockCategoriesOverride: boolean;
   };
   assert.equal(changed.volume, 55);
   assert.equal(changed.speed, 1.5);
   assert.equal(changed.subLang, "en,eng");
   assert.equal(changed.historyLimit, 300);
   assert.equal(changed.sponsorblockCategories, "sponsor;selfpromo;intro");
+  assert.equal(changed.sponsorblockCategoriesOverride, true);
 
   const invalid = await routes.request("/settings", {
     method: "PUT",

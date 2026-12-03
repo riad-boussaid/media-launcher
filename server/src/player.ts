@@ -165,20 +165,27 @@ export async function launchPlayer(
     case "mpv": {
       pipePath = makeIpcPipePath();
       const userArgs = parseArgs(settings.playerArgs?.mpv || "");
-      // SponsorBlock script (downloaded via the desktop's Downloads section)
-      // is loaded automatically when present.
+      // SponsorBlock scripts are loaded automatically when present. Their own
+      // configuration is left alone unless the user explicitly asks Media
+      // Launcher to override categories, so custom scripts keep working.
       const sponsorblockPath = join(
         getBinDir(settings.binDir),
         "sponsorblock.lua",
       );
       const sponsorblockCategories = settings.sponsorblockCategories.trim();
-      const scriptArgs =
-        existsSync(sponsorblockPath) && sponsorblockCategories
-          ? [
-              `--script=${sponsorblockPath}`,
-              `--script-opts=sponsorblock-categories=${sponsorblockCategories}`,
-            ]
-          : [];
+      const scriptArgs: string[] = existsSync(sponsorblockPath)
+        ? [`--script=${sponsorblockPath}`]
+        : [];
+      if (scriptArgs.length > 0 && settings.sponsorblockCategoriesOverride) {
+        if (sponsorblockCategories) {
+          scriptArgs.push(
+            `--script-opts=sponsorblock-categories=${sponsorblockCategories}`,
+          );
+        } else {
+          // Explicit override with no categories selected disables the script.
+          scriptArgs.length = 0;
+        }
+      }
       const playbackArgs: string[] = [];
       if (settings.volume !== 100) {
         playbackArgs.push(`--volume=${settings.volume}`);

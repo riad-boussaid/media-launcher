@@ -9,6 +9,7 @@ export interface Settings {
   subLang: string;
   historyLimit: number;
   sponsorblockCategories: string;
+  sponsorblockCategoriesOverride: boolean;
   autoStart: boolean;
   startMinimized: boolean;
   resumePlayback: boolean;

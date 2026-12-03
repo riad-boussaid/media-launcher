@@ -80,6 +80,7 @@ export function initDatabase(): void {
       sub_lang TEXT NOT NULL DEFAULT '',
       history_limit INTEGER NOT NULL DEFAULT 200,
       sponsorblock_categories TEXT NOT NULL DEFAULT 'sponsor',
+      sponsorblock_categories_override INTEGER NOT NULL DEFAULT 0,
       auto_start INTEGER NOT NULL DEFAULT 0,
       start_minimized INTEGER NOT NULL DEFAULT 0,
       resume_enabled INTEGER NOT NULL DEFAULT 1,
@@ -149,6 +150,7 @@ export function initDatabase(): void {
         subLang: "",
         historyLimit: 200,
         sponsorblockCategories: "sponsor",
+        sponsorblockCategoriesOverride: false,
         autoStart: false,
         startMinimized: false,
       })
@@ -251,6 +253,13 @@ function migrateAddColumns(sqlite: Database.Database): void {
   if (!settingsCols.some((c) => c.name === "sponsorblock_categories")) {
     sqlite.exec(
       "ALTER TABLE settings ADD COLUMN sponsorblock_categories TEXT NOT NULL DEFAULT 'sponsor'",
+    );
+  }
+  if (
+    !settingsCols.some((c) => c.name === "sponsorblock_categories_override")
+  ) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN sponsorblock_categories_override INTEGER NOT NULL DEFAULT 0",
     );
   }
   if (!settingsCols.some((c) => c.name === "resume_enabled")) {
@@ -465,6 +474,7 @@ export function getSettings(): Settings {
       subLang: "",
       historyLimit: 200,
       sponsorblockCategories: "sponsor",
+      sponsorblockCategoriesOverride: false,
       autoStart: false,
       startMinimized: false,
       resumePlayback: true,
@@ -482,6 +492,7 @@ export function getSettings(): Settings {
     subLang: r.subLang,
     historyLimit: r.historyLimit,
     sponsorblockCategories: r.sponsorblockCategories,
+    sponsorblockCategoriesOverride: r.sponsorblockCategoriesOverride,
     autoStart: r.autoStart,
     startMinimized: r.startMinimized,
     resumePlayback: r.resumeEnabled,
@@ -534,6 +545,12 @@ export function setSettings(partial: SettingsUpdate): Settings {
   ) {
     throw new Error("sponsorblockCategories must be a string");
   }
+  if (
+    partial.sponsorblockCategoriesOverride !== undefined &&
+    typeof partial.sponsorblockCategoriesOverride !== "boolean"
+  ) {
+    throw new Error("sponsorblockCategoriesOverride must be a boolean");
+  }
 
   const update: Record<string, unknown> = {};
   if (partial.player !== undefined) update.player = partial.player;
@@ -555,6 +572,10 @@ export function setSettings(partial: SettingsUpdate): Settings {
       .map((value) => value.trim().toLowerCase())
       .filter((value) => SPONSORBLOCK_CATEGORIES.has(value));
     update.sponsorblockCategories = [...new Set(categories)].join(";");
+  }
+  if (partial.sponsorblockCategoriesOverride !== undefined) {
+    update.sponsorblockCategoriesOverride =
+      partial.sponsorblockCategoriesOverride;
   }
   if (partial.autoStart !== undefined)
     update.autoStart = Boolean(partial.autoStart);

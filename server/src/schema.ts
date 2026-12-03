@@ -15,6 +15,11 @@ export const settings = sqliteTable("settings", {
   sponsorblockCategories: text("sponsorblock_categories")
     .notNull()
     .default("sponsor"),
+  sponsorblockCategoriesOverride: integer("sponsorblock_categories_override", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(false),
   autoStart: integer("auto_start", { mode: "boolean" })
     .notNull()
     .default(false),
