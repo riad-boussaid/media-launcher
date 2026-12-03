@@ -31,6 +31,7 @@ import {
   getToolInfo,
   importTool,
   openExternal,
+  openLogsFolder,
   openToolsFolder,
   pickExecutable,
   probeServerUrl,
@@ -624,6 +625,18 @@ export default function SettingsPage() {
     } catch (err: unknown) {
       showToast(
         `Could not open the tools folder: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  };
+
+  const handleOpenLogs = async () => {
+    try {
+      await openLogsFolder();
+    } catch (err: unknown) {
+      showToast(
+        `Could not open the logs folder: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
@@ -1808,6 +1821,23 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+        </Field>
+        <Field
+          label="Logs"
+          hint={
+            <span>
+              Server output is written to <code>server.log</code>; the previous
+              file is kept as <code>server.log.1</code> after rotation.
+            </span>
+          }
+        >
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void handleOpenLogs()}
+          >
+            Open logs folder
+          </button>
         </Field>
       </Section>
 

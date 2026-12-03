@@ -5,6 +5,7 @@ const api = {
   server: {
     getToken: () => ipcRenderer.invoke("server:token"),
     status: () => ipcRenderer.invoke("server:status"),
+    openLogs: () => ipcRenderer.invoke("server:openLogs"),
     probe: (url: string) => ipcRenderer.invoke("server:probe", url),
     remoteUrls: (fresh?: boolean) =>
       ipcRenderer.invoke("server:remoteUrls", fresh === true),

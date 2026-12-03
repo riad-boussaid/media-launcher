@@ -5,12 +5,17 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
 } from "node:fs";
 import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { app } from "electron";
+import { app, shell } from "electron";
 import { DEFAULT_PORT, MAX_PORT } from "./ports";
+
+const MAX_LOG_BYTES = 5 * 1024 * 1024;
 
 let serverProcess: ChildProcess | null = null;
 let ownsServer = false;
@@ -45,6 +50,13 @@ function getDataDir(): string {
 
 function getTokenPath(): string {
   return join(getDataDir(), "auth-token");
+}
+
+/** Opens the folder that holds the embedded server's log file. */
+export async function openLogsFolder(): Promise<string> {
+  const logDir = app.getPath("logs");
+  mkdirSync(logDir, { recursive: true });
+  return shell.openPath(logDir);
 }
 
 /**
@@ -353,7 +365,16 @@ export async function startServer(): Promise<void> {
   try {
     const logDir = app.getPath("logs");
     mkdirSync(logDir, { recursive: true });
-    logFd = openSync(join(logDir, "server.log"), "a");
+    const logPath = join(logDir, "server.log");
+    try {
+      if (statSync(logPath).size > MAX_LOG_BYTES) {
+        rmSync(`${logPath}.1`, { force: true });
+        renameSync(logPath, `${logPath}.1`);
+      }
+    } catch {
+      // First run, or rotation is not possible; keep appending.
+    }
+    logFd = openSync(logPath, "a");
   } catch {
     logFd = null;
   }

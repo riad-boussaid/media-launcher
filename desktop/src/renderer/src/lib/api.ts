@@ -431,6 +431,10 @@ export async function openToolsFolder(): Promise<void> {
   return api.downloads.openFolder();
 }
 
+export async function openLogsFolder(): Promise<string> {
+  return api.server.openLogs();
+}
+
 export async function revealTool(path: string): Promise<boolean> {
   return api.downloads.reveal(path);
 }

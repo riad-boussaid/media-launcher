@@ -99,6 +99,7 @@ interface ElectronAPI {
   server: {
     getToken: () => Promise<string | null>;
     status: () => Promise<{ online: boolean; error: string | null }>;
+    openLogs: () => Promise<string>;
     probe: (url: string) => Promise<{ ok: boolean; detail?: string }>;
     remoteUrls: (fresh?: boolean) => Promise<{
       lan: string | null;

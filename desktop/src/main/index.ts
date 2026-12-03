@@ -29,6 +29,7 @@ import { checkPlayerExists } from "./player";
 import {
   getRemoteUrls,
   getServerStatus,
+  openLogsFolder,
   probeServerUrl,
   readServerToken,
   startServer,
@@ -184,6 +185,7 @@ if (!gotTheLock) {
   function registerIPC(): void {
     ipcMain.handle("server:token", () => readServerToken());
     ipcMain.handle("server:status", () => getServerStatus());
+    ipcMain.handle("server:openLogs", () => openLogsFolder());
     ipcMain.handle("updates:state", () => getAppUpdateState());
     ipcMain.handle("updates:check", async () => {
       const update = await checkAppUpdate(true);
