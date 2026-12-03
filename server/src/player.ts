@@ -174,6 +174,16 @@ export async function launchPlayer(
       const scriptArgs = existsSync(sponsorblockPath)
         ? [`--script=${sponsorblockPath}`]
         : [];
+      const playbackArgs: string[] = [];
+      if (settings.volume !== 100) {
+        playbackArgs.push(`--volume=${settings.volume}`);
+      }
+      if (settings.speed !== 1) {
+        playbackArgs.push(`--speed=${settings.speed}`);
+      }
+      if (settings.subLang) {
+        playbackArgs.push(`--sub-lang=${settings.subLang}`);
+      }
       args = [
         // Exit when the last playlist entry ends, so a finished video does not
         // sit paused on its final frame forever. Queued entries still advance
@@ -184,6 +194,7 @@ export async function launchPlayer(
         // User args come last and can still override.
         "--pause=no",
         `--input-ipc-server=${pipePath}`,
+        ...playbackArgs,
         ...scriptArgs,
         ...extensionOptions,
         ...userArgs,

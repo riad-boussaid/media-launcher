@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey(),
@@ -8,6 +8,9 @@ export const settings = sqliteTable("settings", {
   customPlayerPath: text("custom_player_path").notNull().default(""),
   customPlayerArgs: text("custom_player_args").notNull().default("{url}"),
   binDir: text("bin_dir").notNull().default(""),
+  volume: integer("volume").notNull().default(100),
+  speed: real("speed").notNull().default(1),
+  subLang: text("sub_lang").notNull().default(""),
   autoStart: integer("auto_start", { mode: "boolean" })
     .notNull()
     .default(false),

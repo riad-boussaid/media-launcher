@@ -63,6 +63,9 @@ export function initDatabase(): void {
       custom_player_path TEXT NOT NULL DEFAULT '',
       custom_player_args TEXT NOT NULL DEFAULT '{url}',
       bin_dir TEXT NOT NULL DEFAULT '',
+      volume INTEGER NOT NULL DEFAULT 100,
+      speed REAL NOT NULL DEFAULT 1,
+      sub_lang TEXT NOT NULL DEFAULT '',
       auto_start INTEGER NOT NULL DEFAULT 0,
       start_minimized INTEGER NOT NULL DEFAULT 0,
       resume_enabled INTEGER NOT NULL DEFAULT 1,
@@ -127,6 +130,9 @@ export function initDatabase(): void {
         customPlayerPath: "",
         customPlayerArgs: "{url}",
         binDir: "",
+        volume: 100,
+        speed: 1,
+        subLang: "",
         autoStart: false,
         startMinimized: false,
       })
@@ -205,6 +211,21 @@ function migrateAddColumns(sqlite: Database.Database): void {
   const settingsCols = sqlite.prepare("PRAGMA table_info(settings)").all() as {
     name: string;
   }[];
+  if (!settingsCols.some((c) => c.name === "volume")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN volume INTEGER NOT NULL DEFAULT 100",
+    );
+  }
+  if (!settingsCols.some((c) => c.name === "speed")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN speed REAL NOT NULL DEFAULT 1",
+    );
+  }
+  if (!settingsCols.some((c) => c.name === "sub_lang")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN sub_lang TEXT NOT NULL DEFAULT ''",
+    );
+  }
   if (!settingsCols.some((c) => c.name === "resume_enabled")) {
     sqlite.exec(
       "ALTER TABLE settings ADD COLUMN resume_enabled INTEGER NOT NULL DEFAULT 1",
@@ -412,6 +433,9 @@ export function getSettings(): Settings {
       customPlayerPath: "",
       customPlayerArgs: "{url}",
       binDir: "",
+      volume: 100,
+      speed: 1,
+      subLang: "",
       autoStart: false,
       startMinimized: false,
       resumePlayback: true,
@@ -424,6 +448,9 @@ export function getSettings(): Settings {
     customPlayerPath: r.customPlayerPath,
     customPlayerArgs: r.customPlayerArgs,
     binDir: r.binDir,
+    volume: r.volume,
+    speed: r.speed,
+    subLang: r.subLang,
     autoStart: r.autoStart,
     startMinimized: r.startMinimized,
     resumePlayback: r.resumeEnabled,
@@ -443,6 +470,25 @@ export function setSettings(partial: SettingsUpdate): Settings {
   ) {
     throw new Error("playerArgs must be an object");
   }
+  if (
+    partial.volume !== undefined &&
+    (!Number.isFinite(partial.volume) ||
+      partial.volume < 0 ||
+      partial.volume > 150)
+  ) {
+    throw new Error("volume must be between 0 and 150");
+  }
+  if (
+    partial.speed !== undefined &&
+    (!Number.isFinite(partial.speed) ||
+      partial.speed < 0.25 ||
+      partial.speed > 4)
+  ) {
+    throw new Error("speed must be between 0.25 and 4");
+  }
+  if (partial.subLang !== undefined && typeof partial.subLang !== "string") {
+    throw new Error("subLang must be a string");
+  }
 
   const update: Record<string, unknown> = {};
   if (partial.player !== undefined) update.player = partial.player;
@@ -453,6 +499,9 @@ export function setSettings(partial: SettingsUpdate): Settings {
   if (partial.playerArgs !== undefined)
     update.playerArgs = JSON.stringify(partial.playerArgs);
   if (partial.binDir !== undefined) update.binDir = partial.binDir;
+  if (partial.volume !== undefined) update.volume = Math.round(partial.volume);
+  if (partial.speed !== undefined) update.speed = partial.speed;
+  if (partial.subLang !== undefined) update.subLang = partial.subLang.trim();
   if (partial.autoStart !== undefined)
     update.autoStart = Boolean(partial.autoStart);
   if (partial.startMinimized !== undefined)

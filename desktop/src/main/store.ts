@@ -158,6 +158,9 @@ interface ServerSettingsPayload {
   customPlayerPath?: string;
   customPlayerArgs?: string;
   binDir?: string;
+  volume?: number;
+  speed?: number;
+  subLang?: string;
   autoStart?: boolean;
   startMinimized?: boolean;
   resumePlayback?: boolean;
@@ -175,6 +178,9 @@ export async function getSettings(): Promise<Settings> {
       customPlayerPath: serverSettings.customPlayerPath ?? "",
       customPlayerArgs: serverSettings.customPlayerArgs ?? "{url}",
       binDir: serverSettings.binDir ?? "",
+      volume: serverSettings.volume ?? 100,
+      speed: serverSettings.speed ?? 1,
+      subLang: serverSettings.subLang ?? "",
       autoStart: serverSettings.autoStart ?? false,
       startMinimized: serverSettings.startMinimized ?? false,
       resumePlayback: serverSettings.resumePlayback ?? true,
@@ -188,6 +194,9 @@ export async function getSettings(): Promise<Settings> {
       customPlayerPath: "",
       customPlayerArgs: "{url}",
       binDir: "",
+      volume: 100,
+      speed: 1,
+      subLang: "",
       autoStart: false,
       startMinimized: false,
       resumePlayback: true,
@@ -227,6 +236,9 @@ export async function setSettings(
   if (partial.customPlayerArgs !== undefined)
     serverPayload.customPlayerArgs = partial.customPlayerArgs;
   if (partial.binDir !== undefined) serverPayload.binDir = partial.binDir;
+  if (partial.volume !== undefined) serverPayload.volume = partial.volume;
+  if (partial.speed !== undefined) serverPayload.speed = partial.speed;
+  if (partial.subLang !== undefined) serverPayload.subLang = partial.subLang;
   if (partial.autoStart !== undefined)
     serverPayload.autoStart = partial.autoStart;
   if (partial.startMinimized !== undefined)

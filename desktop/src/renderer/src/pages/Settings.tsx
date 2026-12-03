@@ -1265,6 +1265,70 @@ export default function SettingsPage() {
           </>
         )}
 
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Default volume"
+            hint={<span>Used when mpv starts a video (0–150).</span>}
+          >
+            <input
+              type="number"
+              min={0}
+              max={150}
+              step={1}
+              value={settings.volume}
+              onChange={(e) =>
+                update({
+                  volume: Math.max(
+                    0,
+                    Math.min(150, Math.round(Number(e.target.value) || 0)),
+                  ),
+                })
+              }
+              className="input"
+            />
+          </Field>
+          <Field
+            label="Default speed"
+            hint={<span>Used when mpv starts a video (0.25×–4×).</span>}
+          >
+            <input
+              type="number"
+              min={0.25}
+              max={4}
+              step={0.05}
+              value={settings.speed}
+              onChange={(e) =>
+                update({
+                  speed: Math.max(
+                    0.25,
+                    Math.min(4, Number(e.target.value) || 1),
+                  ),
+                })
+              }
+              className="input"
+            />
+          </Field>
+        </div>
+
+        <Field
+          label="Subtitle language"
+          hint={
+            <>
+              Passed to mpv as <code>--sub-lang</code> (for example{" "}
+              <code>en,eng</code>). Leave blank for the player default.
+            </>
+          }
+        >
+          <input
+            type="text"
+            value={settings.subLang}
+            onChange={(e) => update({ subLang: e.target.value })}
+            placeholder="en"
+            className="input"
+            spellCheck={false}
+          />
+        </Field>
+
         <ToggleRow
           label="Resume where you left off"
           description="Continue partially watched videos from their last position."

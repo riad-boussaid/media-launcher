@@ -47,8 +47,38 @@ test("history and watch later lists are mounted", async () => {
 test("settings and player routes are mounted", async () => {
   const settings = await routes.request("/settings");
   assert.equal(settings.status, 200);
-  const body = (await settings.json()) as { player?: string };
+  const body = (await settings.json()) as {
+    player?: string;
+    volume?: number;
+    speed?: number;
+    subLang?: string;
+  };
   assert.equal(body.player, "mpv");
+  assert.equal(body.volume, 100);
+  assert.equal(body.speed, 1);
+  assert.equal(body.subLang, "");
+
+  const updated = await routes.request("/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ volume: 55, speed: 1.5, subLang: "en,eng" }),
+  });
+  assert.equal(updated.status, 200);
+  const changed = (await updated.json()) as {
+    volume: number;
+    speed: number;
+    subLang: string;
+  };
+  assert.equal(changed.volume, 55);
+  assert.equal(changed.speed, 1.5);
+  assert.equal(changed.subLang, "en,eng");
+
+  const invalid = await routes.request("/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ volume: -1 }),
+  });
+  assert.equal(invalid.status, 400);
 
   const player = await routes.request("/player");
   assert.equal(player.status, 200);

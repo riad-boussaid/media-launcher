@@ -4,6 +4,9 @@ export interface Settings {
   customPlayerPath: string;
   customPlayerArgs: string;
   binDir: string;
+  volume: number;
+  speed: number;
+  subLang: string;
   autoStart: boolean;
   startMinimized: boolean;
   resumePlayback: boolean;

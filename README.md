@@ -37,6 +37,8 @@ Send videos from your browser to an external media player (mpv) with one click.
   partially watched videos resume where they left off, including queued and
   playlist tracks when they load. History rows are keyboard-accessible and
   reveal their actions on focus.
+- **Desktop playback defaults**: volume, speed, and subtitle language apply to
+  every mpv launch from the desktop; extra player arguments still take priority.
 - **Watch Later**: save videos from the in-page or thumbnail Save buttons, the
   popup or sidebar, the right-click menu, or Alt+Shift+S — and save an entire
   YouTube or Vimeo playlist from the page, popup, or context menu. Saved videos
