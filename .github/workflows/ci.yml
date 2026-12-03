@@ -26,6 +26,7 @@ jobs:
             pnpm-lock.yaml
             server/pnpm-lock.yaml
             desktop/pnpm-lock.yaml
+            extensions/shared/pnpm-lock.yaml
             extensions/chrome/pnpm-lock.yaml
             extensions/firefox/pnpm-lock.yaml
 
@@ -34,6 +35,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm -C server install --frozen-lockfile
           pnpm -C desktop install --frozen-lockfile
+          pnpm -C extensions/shared install --frozen-lockfile
           pnpm -C extensions/chrome install --frozen-lockfile
           pnpm -C extensions/firefox install --frozen-lockfile
 

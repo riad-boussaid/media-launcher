@@ -55,7 +55,11 @@ export async function migrateLegacy(): Promise<void> {
   if (!Array.isArray(legacy) || legacy.length === 0) return;
   for (const raw of [...legacy].reverse()) {
     if (!raw || typeof raw !== "object") continue;
-    const entry = raw as { url?: unknown; title?: unknown; timestamp?: unknown };
+    const entry = raw as {
+      url?: unknown;
+      title?: unknown;
+      timestamp?: unknown;
+    };
     if (typeof entry.url !== "string") continue;
     await addServerHistory({
       url: entry.url,

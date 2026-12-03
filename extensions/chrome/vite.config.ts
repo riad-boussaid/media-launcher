@@ -7,6 +7,9 @@ import manifest from "./manifest.json" with { type: "json" };
 // https://vitejs.dev/config/
 export default defineConfig({
   resolve: {
+    // The shared UI package has its own node_modules; keep a single React
+    // instance in the bundle so hooks and context work across the boundary.
+    dedupe: ["react", "react-dom"],
     alias: {
       "@shared": resolve(import.meta.dirname, "../shared/src"),
     },

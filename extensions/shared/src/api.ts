@@ -1,11 +1,7 @@
 import { discoverServer } from "@shared/discovery";
 import { ext } from "@shared/ext";
+import { defaultSettings, getAuthToken, getSettings } from "@shared/settings";
 import { findSiteRule } from "@shared/site-rules";
-import {
-  defaultSettings,
-  getAuthToken,
-  getSettings,
-} from "@shared/settings";
 import { getStartSeconds } from "@shared/url";
 
 let cachedServerUrl: string | null = null;
@@ -106,8 +102,7 @@ export async function sendUrl(
     }
   } else {
     const base = `bestvideo[height<=${maxHeight}]+bestaudio`;
-    const prefixes =
-      codec && codec !== "any" ? CODEC_PREFIXES[codec] : null;
+    const prefixes = codec && codec !== "any" ? CODEC_PREFIXES[codec] : null;
     if (prefixes) {
       const selectors = prefixes.map(
         (p) => `bestvideo[height<=${maxHeight}][vcodec^=${p}]+bestaudio`,
@@ -176,9 +171,11 @@ export async function sendUrl(
     const data: unknown = await res.json().catch(() => null);
     const playlist =
       data && typeof data === "object" && "playlist" in data
-        ? (data as {
-            playlist?: { count?: unknown; title?: unknown } | null;
-          }).playlist
+        ? (
+            data as {
+              playlist?: { count?: unknown; title?: unknown } | null;
+            }
+          ).playlist
         : null;
     const queuedCount =
       queue === true
@@ -408,9 +405,7 @@ export interface WatchLaterEntry {
 }
 
 /** Saved videos, or null when the server can't be reached. */
-export async function getServerWatchLater(): Promise<
-  WatchLaterEntry[] | null
-> {
+export async function getServerWatchLater(): Promise<WatchLaterEntry[] | null> {
   const serverUrl = await getServerUrl();
   if (!serverUrl) return null;
   try {
@@ -450,9 +445,7 @@ export async function addServerWatchLater(entry: {
     });
     if (!res.ok) return null;
     const data: unknown = await res.json();
-    return data && typeof data === "object"
-      ? (data as WatchLaterEntry)
-      : null;
+    return data && typeof data === "object" ? (data as WatchLaterEntry) : null;
   } catch {
     cachedServerUrl = null;
     return null;

@@ -1,5 +1,5 @@
 import { ext } from "./ext";
-import { sanitizeSiteRules, type SiteRules } from "./site-rules";
+import { type SiteRules, sanitizeSiteRules } from "./site-rules";
 
 export interface Settings {
   serverUrl: string;

@@ -302,8 +302,7 @@ export const SITES: Site[] = [
     isVideoLink: (a) => /facebook\.com\/(watch|reel|videos)/.test(abs(a)),
     resolveUrl: (a) => abs(a),
     buttonContainerSelector: "[data-testid='video-player']",
-    linkSelector:
-      "a[href*='/watch'], a[href*='/reel'], a[href*='/videos/']",
+    linkSelector: "a[href*='/watch'], a[href*='/reel'], a[href*='/videos/']",
   },
   {
     id: "twitter",
@@ -340,10 +339,12 @@ export const SITES: Site[] = [
         '[slot="post-media-container"]',
       );
       const player = media?.querySelector(
-        'video, iframe, shreddit-embed, shreddit-player-2, [data-isvideoplayer]',
+        "video, iframe, shreddit-embed, shreddit-player-2, [data-isvideoplayer]",
       );
       if (!player) return null;
-      const share = doc.querySelector<HTMLElement>('button[aria-label="Share"]');
+      const share = doc.querySelector<HTMLElement>(
+        'button[aria-label="Share"]',
+      );
       return share?.parentElement ?? null;
     },
     // Reddit's own controls are 32px pills with a full radius.
@@ -390,10 +391,14 @@ export const SITES: Site[] = [
       // The id moves around between TikTok's player builds: sometimes it is the
       // wrapper, sometimes the per-video "more" menu, sometimes absent entirely
       // (canvas players). Take the first source that yields one.
-      const wrapperId = [...doc.querySelectorAll<HTMLElement>('[id^="xgwrapper-"]')]
+      const wrapperId = [
+        ...doc.querySelectorAll<HTMLElement>('[id^="xgwrapper-"]'),
+      ]
         .find(inView)
         ?.id.match(/(\d{10,})$/)?.[1];
-      const menuId = [...doc.querySelectorAll<HTMLElement>("[data-more-menu-item-id]")]
+      const menuId = [
+        ...doc.querySelectorAll<HTMLElement>("[data-more-menu-item-id]"),
+      ]
         .find(inView)
         ?.getAttribute("data-more-menu-item-id");
       const id = wrapperId ?? menuId;
@@ -404,8 +409,10 @@ export const SITES: Site[] = [
         '[data-e2e="cinema-creator-identity"] a[href^="/@"], [data-e2e="video-author-avatar"] a[href^="/@"]',
       );
       const handle = author?.getAttribute("href") ?? null;
-      const url = new URL(`${handle ?? "/@_"}/video/${id}`, "https://www.tiktok.com")
-        .href;
+      const url = new URL(
+        `${handle ?? "/@_"}/video/${id}`,
+        "https://www.tiktok.com",
+      ).href;
       return [{ container: cluster as HTMLElement, url }];
     },
     // TikTok's own tap targets are ~40px with a 24px glyph; match that and
@@ -445,7 +452,8 @@ export const SITES: Site[] = [
     // sends that post's permalink rather than the page URL.
     resolveFeedItems: (doc) => {
       if (!/^\/(explore\/?)?$/.test(doc.location.pathname)) return [];
-      const origin = doc.defaultView?.location.origin ?? "https://www.instagram.com";
+      const origin =
+        doc.defaultView?.location.origin ?? "https://www.instagram.com";
       const items: FeedItem[] = [];
       for (const article of doc.querySelectorAll("article")) {
         // A photo post has nothing to play, and the video element of a carousel
@@ -527,7 +535,9 @@ export const SITES: Site[] = [
       const sized = (element: Element) =>
         element.getBoundingClientRect().width > 0;
       const inSidebar = (element: Element) =>
-        Boolean(element.closest("[data-testid^='sidebar'], nav, aside, ul, ol"));
+        Boolean(
+          element.closest("[data-testid^='sidebar'], nav, aside, ul, ol"),
+        );
       const labelled = [
         ...doc.querySelectorAll<HTMLElement>(
           "[data-testid='follow-button'], [data-testid='unfollow-button']",

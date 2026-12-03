@@ -6,6 +6,16 @@ import {
   useState,
 } from "react";
 import { isLiveLike, LiveBadge } from "../components/LiveBadge";
+import {
+  BookmarkIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ClipboardIcon,
+  PlayFillIcon,
+  PlayIcon,
+  QueueIcon,
+  XIcon,
+} from "../components/media/icons";
 import NowPlaying from "../components/NowPlaying";
 import SetupGate from "../components/SetupGate";
 import { ShortBadge } from "../components/ShortBadge";
@@ -578,94 +588,5 @@ export default function Play() {
       </div>
       {toast && <div className={`toast ${toast.variant}`}>{toast.msg}</div>}
     </div>
-  );
-}
-
-function Icon({
-  className = "h-3.5 w-3.5",
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}): JSX.Element {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
-
-function PlayIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <polygon points="6 3 20 12 6 21 6 3" />
-    </Icon>
-  );
-}
-
-function PlayFillIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <polygon points="8 5 19 12 8 19 8 5" fill="currentColor" stroke="none" />
-    </Icon>
-  );
-}
-
-function QueueIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <path d="M3 6h12M3 12h9M3 18h9" />
-      <path d="M18 12v8M14 16h8" />
-    </Icon>
-  );
-}
-
-function BookmarkIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-    </Icon>
-  );
-}
-
-function ClipboardIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-    </Icon>
-  );
-}
-
-function XIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <path d="M18 6 6 18M6 6l12 12" />
-    </Icon>
-  );
-}
-
-function CheckIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <path d="M20 6 9 17l-5-5" />
-    </Icon>
-  );
-}
-
-function ChevronRightIcon({ className }: { className?: string }): JSX.Element {
-  return (
-    <Icon className={className}>
-      <path d="m9 18 6-6-6-6" />
-    </Icon>
   );
 }

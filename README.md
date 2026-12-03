@@ -180,7 +180,7 @@ Both extensions need the desktop app or a standalone server running locally.
 | Desktop app | desktop/ | Electron, React, Tailwind CSS |
 | Chrome extension | extensions/chrome/ | Chrome, Edge, Brave |
 | Firefox extension | extensions/firefox/ | Firefox |
-| Shared extension code | extensions/shared/ | Imported by both extensions via `@shared` |
+| Shared extension code | extensions/shared/ | Logic and UI imported by both extensions via `@shared` |
 
 The desktop app bundles and starts the API server. The browser extension sends
 URLs to that server; the server launches mpv (through yt-dlp) and keeps history,
@@ -201,6 +201,7 @@ settings, and a small remote-control server.
 pnpm install
 pnpm -C server install
 pnpm -C desktop install
+pnpm -C extensions/shared install
 pnpm -C extensions/chrome install
 pnpm -C extensions/firefox install
 ```

@@ -10,13 +10,13 @@ import {
   type SaveButton,
   type SaveToggleResult,
 } from "@shared/save-button";
+import { getSettings } from "@shared/settings";
 import {
   getPageThumbnail,
   resolveVideoUrl,
   type Site,
   siteForHost,
 } from "@shared/sites";
-import { getSettings } from "@shared/settings";
 import { WATCH_LATER_CACHE_KEY } from "@shared/storage-keys";
 import { canonicalizeUrl, isPlaylistUrl } from "@shared/url";
 
@@ -77,10 +77,7 @@ interface PlaylistImportResult {
 // MV3 content scripts inherit the page's CORS, so a direct fetch to the
 // localhost server would fail preflight on every site. Route sends through
 // the background worker instead, which holds the host permissions.
-async function relaySendUrl(
-  url: string,
-  queue = false,
-): Promise<SendResult> {
+async function relaySendUrl(url: string, queue = false): Promise<SendResult> {
   try {
     const response: unknown = await ext.runtime.sendMessage({
       type: "send-url",
@@ -187,7 +184,7 @@ async function relayWatchLaterUrls(): Promise<string[] | null> {
       "urls" in response &&
       Array.isArray((response as { urls: unknown }).urls)
     ) {
-      return ((response as { urls: unknown[] }).urls).filter(
+      return (response as { urls: unknown[] }).urls.filter(
         (url): url is string => typeof url === "string",
       );
     }
@@ -315,7 +312,9 @@ function placeInRail(host: HTMLElement, rail: HTMLElement): void {
 }
 
 function isShortsPlayerPage(): boolean {
-  return PAGE_SITE?.id === "youtube" && location.pathname.startsWith("/shorts/");
+  return (
+    PAGE_SITE?.id === "youtube" && location.pathname.startsWith("/shorts/")
+  );
 }
 
 function buttonLabel(): string {
@@ -345,7 +344,11 @@ const MIN_GENERIC_VIDEO_HEIGHT = 180;
 function countVisibleVideos(): number {
   let count = 0;
   for (const video of document.querySelectorAll<HTMLVideoElement>("video")) {
-    if (!video.currentSrc && !video.src && !video.querySelector("source[src]")) {
+    if (
+      !video.currentSrc &&
+      !video.src &&
+      !video.querySelector("source[src]")
+    ) {
       continue;
     }
     const rect = video.getBoundingClientRect();
@@ -602,7 +605,9 @@ function injectButton(): void {
   // the site's own pill or icon look.
   const rail =
     onShorts ||
-    (container ? getComputedStyle(container).flexDirection === "column" : false);
+    (container
+      ? getComputedStyle(container).flexDirection === "column"
+      : false);
   railLayout = rail;
 
   // Sites that name an action row keep waiting for it. The rest get the
@@ -722,7 +727,9 @@ function injectSaveButton(): void {
 
   const rail =
     onShorts ||
-    (container ? getComputedStyle(container).flexDirection === "column" : false);
+    (container
+      ? getComputedStyle(container).flexDirection === "column"
+      : false);
 
   const floating =
     !expectsContainer && canUseFloatingButton(site) ? "floating" : null;
@@ -1021,11 +1028,7 @@ interface BadgePlacement {
   /** Ancestors whose overflow clips the card, e.g. a scrolling panel. */
   clipAncestors: HTMLElement[];
   /** Writes the chip positions from rects already measured for this frame. */
-  place: (
-    anchorRect: DOMRect,
-    overlayRect: DOMRect,
-    clipRect: DOMRect,
-  ) => void;
+  place: (anchorRect: DOMRect, overlayRect: DOMRect, clipRect: DOMRect) => void;
   /** Measures and places this one badge. */
   reposition: () => void;
 }
@@ -1157,7 +1160,9 @@ function attachThumbnailButton(a: HTMLAnchorElement): void {
       // A bare "Retry" says nothing about what went wrong; the hint carries the
       // server's message so the failure can be read without opening DevTools.
       button.setHint(
-        result.success || !result.error ? null : `Could not send: ${result.error}`,
+        result.success || !result.error
+          ? null
+          : `Could not send: ${result.error}`,
       );
       const videoId = getVideoIdFromHref(url);
       ext.runtime
@@ -1563,8 +1568,9 @@ function runInjectors(): void {
 
   // The new playlist layout's wrapper stays behind when both of its buttons
   // are turned off; don't leave an empty gap in the header.
-  const playlistActions =
-    document.querySelector<HTMLElement>(".ml-playlist-actions");
+  const playlistActions = document.querySelector<HTMLElement>(
+    ".ml-playlist-actions",
+  );
   if (playlistActions && playlistActions.childElementCount === 0) {
     playlistActions.remove();
   }

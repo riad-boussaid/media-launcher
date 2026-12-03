@@ -40,6 +40,12 @@
     }
   },
   "files": {
-    "includes": ["server/src/**", "desktop/src/**", "extensions/chrome/src/**", "extensions/firefox/src/**"]
+    "includes": [
+      "server/src/**",
+      "desktop/src/**",
+      "extensions/shared/src/**",
+      "extensions/chrome/src/**",
+      "extensions/firefox/src/**"
+    ]
   }
 }

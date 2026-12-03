@@ -115,10 +115,7 @@ const STATE_LABELS: Record<Exclude<ActionButtonState, "idle">, string> = {
   error: "Couldn't send — retry",
 };
 
-const BADGE_STATE_LABELS: Record<
-  Exclude<ActionButtonState, "idle">,
-  string
-> = {
+const BADGE_STATE_LABELS: Record<Exclude<ActionButtonState, "idle">, string> = {
   sending: "Sending…",
   sent: "Sent",
   error: "Retry",

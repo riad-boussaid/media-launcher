@@ -1,14 +1,13 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-
-// import { Toaster } from "@/components/ui/sonner";
+// import { Toaster } from "@shared/ui/components/ui/sonner";
 import {
   applyTheme,
   type Theme,
   ThemeProvider,
-} from "@/components/theme-provider.tsx";
-import "../index.css";
-import Popup from "./Popup";
+} from "@shared/ui/components/theme-provider";
+import React from "react";
+import ReactDOM from "react-dom/client";
+import "@shared/ui/index.css";
+import Popup from "@shared/ui/popup/Popup";
 
 // Paint the saved (or browser-matched) theme before React renders.
 applyTheme((localStorage.getItem("vite-ui-theme") as Theme | null) ?? "system");

@@ -40,12 +40,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: |
             pnpm-lock.yaml
+            extensions/shared/pnpm-lock.yaml
             extensions/chrome/pnpm-lock.yaml
             extensions/firefox/pnpm-lock.yaml
 
       - name: Install dependencies
         run: |
           pnpm install --frozen-lockfile
+          pnpm -C extensions/shared install --frozen-lockfile
           pnpm -C extensions/chrome install --frozen-lockfile
           pnpm -C extensions/firefox install --frozen-lockfile
 

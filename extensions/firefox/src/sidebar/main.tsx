@@ -1,12 +1,12 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
 import {
   applyTheme,
   type Theme,
   ThemeProvider,
-} from "@/components/theme-provider";
-import "../index.css";
-import Sidebar from "./Sidebar";
+} from "@shared/ui/components/theme-provider";
+import React from "react";
+import ReactDOM from "react-dom/client";
+import "@shared/ui/index.css";
+import Sidebar from "@shared/ui/sidebar/Sidebar";
 
 // Paint the saved (or browser-matched) theme before React renders.
 applyTheme((localStorage.getItem("vite-ui-theme") as Theme | null) ?? "system");

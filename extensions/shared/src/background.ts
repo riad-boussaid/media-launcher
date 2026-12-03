@@ -3,8 +3,8 @@ import {
   getServerUrl,
   getServerWatchLater,
   importPlaylist,
-  sendUrl,
   type SendResult,
+  sendUrl,
 } from "@shared/api";
 import { EXPECTED_SERVER_API_VERSION } from "@shared/discovery";
 import { ext } from "@shared/ext";
@@ -428,7 +428,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           return;
         }
         const next = await saveLater({ url, title, thumbnail });
-        sendResponse(next ? { success: true, saved: true } : { success: false });
+        sendResponse(
+          next ? { success: true, saved: true } : { success: false },
+        );
       } catch {
         sendResponse({ success: false });
       }
