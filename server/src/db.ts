@@ -37,6 +37,18 @@ export function closeDatabase(): void {
 }
 
 const PLAYER_KEYS = ["mpv", "iina", "potplayer", "custom"];
+const SPONSORBLOCK_CATEGORIES = new Set([
+  "chapter",
+  "outro",
+  "filler",
+  "poi_highlight",
+  "interaction",
+  "intro",
+  "music_offtopic",
+  "preview",
+  "sponsor",
+  "selfpromo",
+]);
 
 function dbPath(): string {
   return join(DATA_DIR, "media-launcher.db");
@@ -67,6 +79,7 @@ export function initDatabase(): void {
       speed REAL NOT NULL DEFAULT 1,
       sub_lang TEXT NOT NULL DEFAULT '',
       history_limit INTEGER NOT NULL DEFAULT 200,
+      sponsorblock_categories TEXT NOT NULL DEFAULT 'sponsor',
       auto_start INTEGER NOT NULL DEFAULT 0,
       start_minimized INTEGER NOT NULL DEFAULT 0,
       resume_enabled INTEGER NOT NULL DEFAULT 1,
@@ -135,6 +148,7 @@ export function initDatabase(): void {
         speed: 1,
         subLang: "",
         historyLimit: 200,
+        sponsorblockCategories: "sponsor",
         autoStart: false,
         startMinimized: false,
       })
@@ -232,6 +246,11 @@ function migrateAddColumns(sqlite: Database.Database): void {
   if (!settingsCols.some((c) => c.name === "history_limit")) {
     sqlite.exec(
       "ALTER TABLE settings ADD COLUMN history_limit INTEGER NOT NULL DEFAULT 200",
+    );
+  }
+  if (!settingsCols.some((c) => c.name === "sponsorblock_categories")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN sponsorblock_categories TEXT NOT NULL DEFAULT 'sponsor'",
     );
   }
   if (!settingsCols.some((c) => c.name === "resume_enabled")) {
@@ -445,6 +464,7 @@ export function getSettings(): Settings {
       speed: 1,
       subLang: "",
       historyLimit: 200,
+      sponsorblockCategories: "sponsor",
       autoStart: false,
       startMinimized: false,
       resumePlayback: true,
@@ -461,6 +481,7 @@ export function getSettings(): Settings {
     speed: r.speed,
     subLang: r.subLang,
     historyLimit: r.historyLimit,
+    sponsorblockCategories: r.sponsorblockCategories,
     autoStart: r.autoStart,
     startMinimized: r.startMinimized,
     resumePlayback: r.resumeEnabled,
@@ -507,6 +528,12 @@ export function setSettings(partial: SettingsUpdate): Settings {
   ) {
     throw new Error("historyLimit must be an integer between 1 and 10000");
   }
+  if (
+    partial.sponsorblockCategories !== undefined &&
+    typeof partial.sponsorblockCategories !== "string"
+  ) {
+    throw new Error("sponsorblockCategories must be a string");
+  }
 
   const update: Record<string, unknown> = {};
   if (partial.player !== undefined) update.player = partial.player;
@@ -522,6 +549,13 @@ export function setSettings(partial: SettingsUpdate): Settings {
   if (partial.subLang !== undefined) update.subLang = partial.subLang.trim();
   if (partial.historyLimit !== undefined)
     update.historyLimit = partial.historyLimit;
+  if (partial.sponsorblockCategories !== undefined) {
+    const categories = partial.sponsorblockCategories
+      .split(";")
+      .map((value) => value.trim().toLowerCase())
+      .filter((value) => SPONSORBLOCK_CATEGORIES.has(value));
+    update.sponsorblockCategories = [...new Set(categories)].join(";");
+  }
   if (partial.autoStart !== undefined)
     update.autoStart = Boolean(partial.autoStart);
   if (partial.startMinimized !== undefined)

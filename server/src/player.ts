@@ -171,9 +171,14 @@ export async function launchPlayer(
         getBinDir(settings.binDir),
         "sponsorblock.lua",
       );
-      const scriptArgs = existsSync(sponsorblockPath)
-        ? [`--script=${sponsorblockPath}`]
-        : [];
+      const sponsorblockCategories = settings.sponsorblockCategories.trim();
+      const scriptArgs =
+        existsSync(sponsorblockPath) && sponsorblockCategories
+          ? [
+              `--script=${sponsorblockPath}`,
+              `--script-opts=sponsorblock-categories=${sponsorblockCategories}`,
+            ]
+          : [];
       const playbackArgs: string[] = [];
       if (settings.volume !== 100) {
         playbackArgs.push(`--volume=${settings.volume}`);

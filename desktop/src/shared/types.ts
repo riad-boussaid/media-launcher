@@ -56,6 +56,7 @@ export interface Settings {
   speed: number;
   subLang: string;
   historyLimit: number;
+  sponsorblockCategories: string;
   autoStart: boolean;
   startMinimized: boolean;
   resumePlayback: boolean;

@@ -56,6 +56,19 @@ const PLAYERS = [
 
 const HISTORY_LIMITS = [100, 200, 500, 1000];
 
+const SPONSORBLOCK_CATEGORIES = [
+  { value: "sponsor", label: "Sponsor" },
+  { value: "selfpromo", label: "Unpaid/self promotion" },
+  { value: "interaction", label: "Interaction reminder" },
+  { value: "intro", label: "Intermission/intro" },
+  { value: "outro", label: "Endcards/credits" },
+  { value: "preview", label: "Preview/recap" },
+  { value: "filler", label: "Filler tangent" },
+  { value: "music_offtopic", label: "Non-music section" },
+  { value: "poi_highlight", label: "Highlight" },
+  { value: "chapter", label: "Chapter" },
+];
+
 const PLAYER_EXE: Record<string, (s: Settings) => string> = {
   mpv: () => "mpv",
   iina: () => "iina",
@@ -1329,6 +1342,54 @@ export default function SettingsPage() {
             className="input"
             spellCheck={false}
           />
+        </Field>
+
+        <Field
+          label="SponsorBlock categories"
+          hint={
+            <>
+              Requires the SponsorBlock script from <strong>Tools</strong>.
+              Uncheck every category to disable it. Extra player arguments still
+              override these.
+            </>
+          }
+        >
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {SPONSORBLOCK_CATEGORIES.map(({ value, label }) => {
+              const selected = settings.sponsorblockCategories
+                .split(";")
+                .includes(value);
+              return (
+                <label
+                  key={value}
+                  className="flex cursor-pointer items-center gap-2 text-[12px] text-text-dim"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-accent"
+                    checked={selected}
+                    onChange={(e) => {
+                      const next = new Set(
+                        settings.sponsorblockCategories
+                          .split(";")
+                          .filter(Boolean),
+                      );
+                      if (e.target.checked) next.add(value);
+                      else next.delete(value);
+                      update({
+                        sponsorblockCategories: SPONSORBLOCK_CATEGORIES.filter(
+                          (category) => next.has(category.value),
+                        )
+                          .map((category) => category.value)
+                          .join(";"),
+                      });
+                    }}
+                  />
+                  {label}
+                </label>
+              );
+            })}
+          </div>
         </Field>
 
         <ToggleRow

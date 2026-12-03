@@ -70,8 +70,9 @@ Send videos from your browser to an external media player (mpv) with one click.
   thumbnails, a Watch Later list, full grouped queue management (move, remove,
   shuffle, repeat, clear, load more), played-track replay, playback errors,
   reconnect feedback, PWA metadata/icons, and a best-effort screen wake lock.
-- **SponsorBlock**: optional mpv Lua script, installed from the desktop app's
-  Downloads section.
+- **SponsorBlock**: optional mpv Lua script installed from the desktop app's
+  Downloads section, with per-category toggles (sponsor, self-promo, intro,
+  outro, filler, and more) in Settings → Playback.
 - **Injected-UI controls**: turn the page and thumbnail Save buttons, the page
   and thumbnail play buttons, and native notifications on or off from the
   extension settings.

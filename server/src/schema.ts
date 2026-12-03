@@ -12,6 +12,9 @@ export const settings = sqliteTable("settings", {
   speed: real("speed").notNull().default(1),
   subLang: text("sub_lang").notNull().default(""),
   historyLimit: integer("history_limit").notNull().default(200),
+  sponsorblockCategories: text("sponsorblock_categories")
+    .notNull()
+    .default("sponsor"),
   autoStart: integer("auto_start", { mode: "boolean" })
     .notNull()
     .default(false),
