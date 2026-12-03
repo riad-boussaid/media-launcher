@@ -51,6 +51,11 @@ const liveRefreshAt = new Map<string, number>();
 app.get("/watch-later", (c) => {
   const entries = getWatchLater();
   const now = Date.now();
+  // Drop refresh timestamps for bookmarks that no longer exist.
+  const urls = new Set(entries.map((entry) => entry.url));
+  for (const url of liveRefreshAt.keys()) {
+    if (!urls.has(url)) liveRefreshAt.delete(url);
+  }
   for (const entry of entries) {
     if (!isLiveLike(entry.liveStatus)) continue;
     const last = liveRefreshAt.get(entry.url) ?? 0;

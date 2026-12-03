@@ -84,7 +84,7 @@ var laterNoShorts = false;
 try {
   laterContinueOnly = localStorage.getItem("ml-remote-later-continue") === "1";
   laterNoShorts = localStorage.getItem("ml-remote-later-no-shorts") === "1";
-} catch (e) {}
+} catch {}
 laterContinueBtn.setAttribute(
   "aria-pressed",
   laterContinueOnly ? "true" : "false",
@@ -102,7 +102,7 @@ laterContinueBtn.addEventListener("click", () => {
       "ml-remote-later-continue",
       laterContinueOnly ? "1" : "0",
     );
-  } catch (e) {}
+  } catch {}
   loadWatchLater();
 });
 
@@ -117,7 +117,7 @@ laterNoShortsBtn.addEventListener("click", () => {
       "ml-remote-later-no-shorts",
       laterNoShorts ? "1" : "0",
     );
-  } catch (e) {}
+  } catch {}
   loadWatchLater();
 });
 
@@ -142,7 +142,7 @@ function hostOf(value) {
   try {
     var host = new URL(value).hostname;
     return host.indexOf("www.") === 0 ? host.slice(4) : host;
-  } catch (e) {
+  } catch {
     return value;
   }
 }
@@ -230,7 +230,7 @@ function formatSpeed(speed) {
 
 function timeAgo(ts) {
   var diff = Date.now() - ts;
-  if (!isFinite(diff) || diff < 0) return "Just now";
+  if (!Number.isFinite(diff) || diff < 0) return "Just now";
   var mins = Math.floor(diff / 60000);
   if (mins < 1) return "Just now";
   if (mins < 60) return mins + "m ago";
@@ -284,7 +284,7 @@ function api(path, opts) {
       token = "";
       try {
         localStorage.removeItem("ml-remote-token");
-      } catch (e) {}
+      } catch {}
       syncAuthUI();
       // Show once per unauthorized state — the 3s polling must not
       // overwrite more specific messages (e.g. pair/rate-limit errors).
@@ -319,7 +319,7 @@ function rememberSession(session) {
   token = session;
   try {
     localStorage.setItem("ml-remote-token", token);
-  } catch (e) {}
+  } catch {}
 }
 
 function control(path) {
@@ -1200,7 +1200,7 @@ npSeek.addEventListener("pointerdown", (e) => {
   scrubbing = true;
   try {
     npSeek.setPointerCapture(e.pointerId);
-  } catch (err) {}
+  } catch {}
   previewSeek(seekRatioFromEvent(e.clientX));
 });
 npSeek.addEventListener("pointermove", (e) => {
@@ -1350,7 +1350,7 @@ unpairBtn.addEventListener("click", () => {
       token = "";
       try {
         localStorage.removeItem("ml-remote-token");
-      } catch (e) {}
+      } catch {}
       showBanner(
         "Unpaired — this device can no longer control the player.",
         true,
@@ -1366,12 +1366,12 @@ unpairBtn.addEventListener("click", () => {
       laterContinueBtn.setAttribute("aria-pressed", "false");
       try {
         localStorage.removeItem("ml-remote-later-continue");
-      } catch (e) {}
+      } catch {}
       laterNoShorts = false;
       laterNoShortsBtn.setAttribute("aria-pressed", "false");
       try {
         localStorage.removeItem("ml-remote-later-no-shorts");
-      } catch (e) {}
+      } catch {}
       setStatus("unpaired");
     })
     .finally(() => {
@@ -1657,7 +1657,7 @@ try {
           token = "";
           try {
             localStorage.removeItem("ml-remote-token");
-          } catch (e) {}
+          } catch {}
           showBanner(
             r.data.err || "Pairing link expired — scan a new QR code.",
             false,
@@ -1687,7 +1687,7 @@ try {
   } else {
     token = savedToken;
   }
-} catch (e) {}
+} catch {}
 
 syncAuthUI();
 if (token) {

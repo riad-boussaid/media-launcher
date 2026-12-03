@@ -25,9 +25,24 @@ const app = new Hono();
 // hostile for scripts). Only FAILED attempts count: a correct pairing is
 // never locked out by the limiter.
 const pairAttempts = new Map<string, { count: number; window: number }>();
+const PAIR_ATTEMPTS_LIMIT = 5000;
+
+function prunePairAttempts(now: number): void {
+  if (pairAttempts.size < PAIR_ATTEMPTS_LIMIT) return;
+  for (const [key, entry] of pairAttempts) {
+    if (now - entry.window > 60_000) pairAttempts.delete(key);
+  }
+  // A burst of distinct IPs can still fill the map; drop the oldest entries
+  // rather than growing without bound.
+  for (const key of pairAttempts.keys()) {
+    if (pairAttempts.size < PAIR_ATTEMPTS_LIMIT) break;
+    pairAttempts.delete(key);
+  }
+}
 
 function pairRateLimited(ip: string): boolean {
   const now = Date.now();
+  prunePairAttempts(now);
   const entry = pairAttempts.get(ip);
   if (!entry || now - entry.window > 60000) {
     pairAttempts.set(ip, { count: 1, window: now });
