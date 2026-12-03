@@ -165,6 +165,22 @@ export async function restoreHistory(
   return api.history.restore(entries);
 }
 
+export interface HistoryTransferResult {
+  saved?: boolean;
+  canceled?: boolean;
+  count?: number;
+  imported?: number;
+  error?: string;
+}
+
+export async function exportHistory(): Promise<HistoryTransferResult> {
+  return api.history.exportFile();
+}
+
+export async function importHistory(): Promise<HistoryTransferResult> {
+  return api.history.importFile();
+}
+
 export async function getWatchLater(): Promise<WatchLaterEntry[]> {
   return api.watchLater.get();
 }
@@ -312,6 +328,14 @@ export async function skipTrack(): Promise<boolean> {
   return api.player.skip();
 }
 
+export async function playNext(
+  url: string,
+  title = "",
+  thumbnail = "",
+): Promise<boolean> {
+  return api.player.playNext(url, title, thumbnail);
+}
+
 export async function removeQueueItem(index: number): Promise<boolean> {
   return api.player.queueRemove(index);
 }
@@ -433,6 +457,10 @@ export async function openToolsFolder(): Promise<void> {
 
 export async function openLogsFolder(): Promise<string> {
   return api.server.openLogs();
+}
+
+export async function openDataFolder(): Promise<string> {
+  return api.server.openData();
 }
 
 export async function revealTool(path: string): Promise<boolean> {

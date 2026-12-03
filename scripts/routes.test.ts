@@ -133,6 +133,20 @@ test("validation errors keep their status codes", async () => {
     body: JSON.stringify({ url: "nope" }),
   });
   assert.equal(ingest.status, 400);
+
+  const playNextInvalid = await routes.request("/player/queue/play-next", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: "nope" }),
+  });
+  assert.equal(playNextInvalid.status, 400);
+
+  const playNextNoPlayer = await routes.request("/player/queue/play-next", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: "https://example.com/video" }),
+  });
+  assert.equal(playNextNoPlayer.status, 409);
 });
 
 test("thumbnail proxy rejects private and loopback targets", async () => {

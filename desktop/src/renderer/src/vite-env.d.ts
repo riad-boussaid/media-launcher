@@ -100,6 +100,7 @@ interface ElectronAPI {
     getToken: () => Promise<string | null>;
     status: () => Promise<{ online: boolean; error: string | null }>;
     openLogs: () => Promise<string>;
+    openData: () => Promise<string>;
     probe: (url: string) => Promise<{ ok: boolean; detail?: string }>;
     remoteUrls: (fresh?: boolean) => Promise<{
       lan: string | null;
@@ -210,6 +211,17 @@ interface ElectronAPI {
         isShort?: boolean;
       }[],
     ) => Promise<{ restored: number }>;
+    exportFile: () => Promise<{
+      saved?: boolean;
+      canceled?: boolean;
+      count?: number;
+      error?: string;
+    }>;
+    importFile: () => Promise<{
+      imported?: number;
+      canceled?: boolean;
+      error?: string;
+    }>;
     replay: (url: string) => Promise<{ success: boolean; error?: string }>;
     queue: (url: string) => Promise<{ success: boolean; error?: string }>;
   };
@@ -327,6 +339,11 @@ interface ElectronAPI {
     mute: () => Promise<boolean>;
     speed: (value: number) => Promise<boolean>;
     stop: () => Promise<boolean>;
+    playNext: (
+      url: string,
+      title?: string,
+      thumbnail?: string,
+    ) => Promise<boolean>;
     queueRemove: (index: number) => Promise<boolean>;
     queueMove: (index: number, direction: "up" | "down") => Promise<boolean>;
     queueMoveTo: (index: number, target: number) => Promise<boolean>;

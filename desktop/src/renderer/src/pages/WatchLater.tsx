@@ -24,6 +24,7 @@ import {
   MoreIcon,
   PlayFillIcon,
   PlayIcon,
+  PlayNextIcon,
   QueueIcon,
   RefreshIcon,
   RotateIcon,
@@ -48,6 +49,7 @@ import {
   importWatchLater,
   importWatchLaterPlaylist,
   openExternal,
+  playNext,
   playWatchLater,
   queueUrl,
   queueWatchLater,
@@ -72,6 +74,7 @@ type SortMode = "newest" | "oldest" | "title" | "custom";
 type Filter = "all" | "progress" | "short";
 type RowAction =
   | "play"
+  | "playNext"
   | "queue"
   | "copy"
   | "open"
@@ -681,6 +684,18 @@ export default function WatchLater({
     showToast("Added to queue");
   };
 
+  const handlePlayNext = async (item: WatchLaterEntry) => {
+    if (!canQueue) {
+      showToast("Start a video before queueing", "toast-error");
+      return;
+    }
+    if (!(await playNext(item.url, item.title, item.thumbnail))) {
+      showToast("Could not add that video to the queue", "toast-error");
+      return;
+    }
+    showToast("Playing next");
+  };
+
   const handleCopy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -1017,6 +1032,10 @@ export default function WatchLater({
     setMenuId(null);
     if (action === "play") {
       void handlePlay(item.url);
+      return;
+    }
+    if (action === "playNext") {
+      void handlePlayNext(item);
       return;
     }
     if (action === "queue") {
@@ -1858,6 +1877,13 @@ function RowMenu({
         icon={<PlayIcon />}
         label="Play now"
         onClick={() => onAction("play")}
+      />
+      <MenuItem
+        icon={<PlayNextIcon />}
+        label="Play next"
+        disabled={!canQueue}
+        hint={canQueue ? undefined : "Start a video before queueing"}
+        onClick={() => onAction("playNext")}
       />
       <MenuItem
         icon={<QueueIcon />}

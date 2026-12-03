@@ -29,6 +29,7 @@ import { checkPlayerExists } from "./player";
 import {
   getRemoteUrls,
   getServerStatus,
+  openDataFolder,
   openLogsFolder,
   probeServerUrl,
   readServerToken,
@@ -61,6 +62,7 @@ import {
   loadMorePlaylist,
   moveQueueItem,
   moveQueueItemTo,
+  playNext,
   playQueueItem,
   playWatchLater,
   queueUrl,
@@ -186,6 +188,7 @@ if (!gotTheLock) {
     ipcMain.handle("server:token", () => readServerToken());
     ipcMain.handle("server:status", () => getServerStatus());
     ipcMain.handle("server:openLogs", () => openLogsFolder());
+    ipcMain.handle("server:openData", () => openDataFolder());
     ipcMain.handle("updates:state", () => getAppUpdateState());
     ipcMain.handle("updates:check", async () => {
       const update = await checkAppUpdate(true);
@@ -222,6 +225,88 @@ if (!gotTheLock) {
     ipcMain.handle("history:get", () => getHistory());
     ipcMain.handle("history:delete", (_event, id) => deleteHistory(id));
     ipcMain.handle("history:clear", () => clearHistory());
+    ipcMain.handle("history:export", async () => {
+      try {
+        const entries = await getHistory();
+        const result = win
+          ? await dialog.showSaveDialog(win, {
+              title: "Export History",
+              defaultPath: join(app.getPath("downloads"), "history.json"),
+              filters: [{ name: "JSON", extensions: ["json"] }],
+            })
+          : await dialog.showSaveDialog({
+              title: "Export History",
+              defaultPath: join(app.getPath("downloads"), "history.json"),
+              filters: [{ name: "JSON", extensions: ["json"] }],
+            });
+        if (result.canceled || !result.filePath) {
+          return { canceled: true };
+        }
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          entries: entries.map((entry) => ({
+            url: entry.url,
+            title: entry.title,
+            thumbnail: entry.thumbnail,
+            timestamp: entry.timestamp,
+            position: entry.position,
+            duration: entry.duration ?? 0,
+            completed: entry.completed ?? false,
+            liveStatus: entry.liveStatus ?? "",
+            isShort: entry.isShort ?? false,
+          })),
+        };
+        await writeFile(
+          result.filePath,
+          `${JSON.stringify(payload, null, 2)}\n`,
+          "utf8",
+        );
+        return { saved: true, count: entries.length };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { error: message };
+      }
+    });
+    ipcMain.handle("history:import", async () => {
+      try {
+        const result = win
+          ? await dialog.showOpenDialog(win, {
+              title: "Import History",
+              properties: ["openFile"],
+              filters: [{ name: "JSON", extensions: ["json"] }],
+            })
+          : await dialog.showOpenDialog({
+              title: "Import History",
+              properties: ["openFile"],
+              filters: [{ name: "JSON", extensions: ["json"] }],
+            });
+        if (result.canceled || result.filePaths.length === 0) {
+          return { canceled: true };
+        }
+        const raw = await readFile(result.filePaths[0], "utf8");
+        const parsed: unknown = JSON.parse(raw);
+        let list: unknown[];
+        if (Array.isArray(parsed)) {
+          list = parsed;
+        } else if (
+          parsed &&
+          typeof parsed === "object" &&
+          Array.isArray((parsed as { entries?: unknown }).entries)
+        ) {
+          list = (parsed as { entries: unknown[] }).entries;
+        } else {
+          return { error: "Unrecognized history file" };
+        }
+        const restored = await restoreHistory(
+          list as Parameters<typeof restoreHistory>[0],
+        );
+        return { imported: restored.restored };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { error: message };
+      }
+    });
     ipcMain.handle(
       "history:restore",
       (_event, entries: Parameters<typeof restoreHistory>[0]) =>
@@ -382,6 +467,11 @@ if (!gotTheLock) {
     ipcMain.handle("player:mute", () => toggleMute());
     ipcMain.handle("player:speed", (_event, speed: number) => setSpeed(speed));
     ipcMain.handle("player:stop", () => stopPlayback());
+    ipcMain.handle(
+      "player:playNext",
+      (_event, url: string, title?: string, thumbnail?: string) =>
+        playNext(url, title, thumbnail),
+    );
     ipcMain.handle("player:queueRemove", (_event, index: number) =>
       removeQueueItem(index),
     );

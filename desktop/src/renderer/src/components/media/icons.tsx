@@ -79,6 +79,19 @@ export function PlayFillIcon({
   );
 }
 
+export function PlayNextIcon({
+  className,
+}: {
+  className?: string;
+}): JSX.Element {
+  return (
+    <Icon className={className}>
+      <polygon points="5 4 15 12 5 20 5 4" />
+      <path d="M19 5v14" />
+    </Icon>
+  );
+}
+
 export function BookmarkIcon({
   className,
   filled = false,

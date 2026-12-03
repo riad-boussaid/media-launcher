@@ -35,6 +35,7 @@ import { clearSavedQueue, readSavedQueue } from "../saved-queue.js";
 import {
   enrichMetadata,
   isQueueIndex,
+  isUrl,
   playerCommand,
   playlistSources,
 } from "./helpers.js";
@@ -105,6 +106,25 @@ app.post("/player/queue/restore", async (c) => {
 app.post("/player/pause", (c) => playerCommand(c, togglePause));
 
 app.post("/player/skip", (c) => playerCommand(c, skipTrack));
+
+app.post("/player/queue/play-next", async (c) => {
+  const body: { url?: unknown; title?: unknown; thumbnail?: unknown } =
+    await c.req.json().catch(() => ({}));
+  if (!isUrl(body.url)) {
+    return c.json({ err: "url must be a valid http(s) URL" }, 400);
+  }
+  const player = getPlayerStatus();
+  if (!player.alive || !player.ipcReady) {
+    return c.json({ err: "Start a video before queueing another" }, 409);
+  }
+  const title = typeof body.title === "string" ? body.title : "";
+  const thumbnail = typeof body.thumbnail === "string" ? body.thumbnail : "";
+  rememberQueueSources([{ url: body.url, source: "queue", title, thumbnail }]);
+  if (!(await insertUpcoming([body.url], 0))) {
+    return c.json({ err: "Could not add that video to the queue" }, 503);
+  }
+  return c.json({ data: "ok" });
+});
 
 app.post("/player/queue/remove", async (c) => {
   const { index } = await c.req.json<{ index?: unknown }>();

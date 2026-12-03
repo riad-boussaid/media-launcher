@@ -609,6 +609,23 @@ export async function stopPlayback(): Promise<boolean> {
   }
 }
 
+export async function playNext(
+  url: string,
+  title = "",
+  thumbnail = "",
+): Promise<boolean> {
+  try {
+    await api("/player/queue/play-next", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, title, thumbnail }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function removeQueueItem(index: number): Promise<boolean> {
   try {
     await api("/player/queue/remove", {

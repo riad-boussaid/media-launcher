@@ -59,6 +59,13 @@ export async function openLogsFolder(): Promise<string> {
   return shell.openPath(logDir);
 }
 
+/** Opens the server's data directory (database, token, saved queue). */
+export async function openDataFolder(): Promise<string> {
+  const dataDir = getDataDir();
+  mkdirSync(dataDir, { recursive: true });
+  return shell.openPath(dataDir);
+}
+
 /**
  * Whether the "Remote control" toggle is on — persisted in the local config
  * next to serverUrl so the spawn environment knows the bind address before

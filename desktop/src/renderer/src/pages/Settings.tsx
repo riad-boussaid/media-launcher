@@ -30,6 +30,7 @@ import {
   getSettings,
   getToolInfo,
   importTool,
+  openDataFolder,
   openExternal,
   openLogsFolder,
   openToolsFolder,
@@ -658,6 +659,18 @@ export default function SettingsPage() {
     }
   };
 
+  const handleOpenData = async () => {
+    try {
+      await openDataFolder();
+    } catch (err: unknown) {
+      showToast(
+        `Could not open the data folder: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  };
+
   const handleReveal = async (path: string) => {
     if (!(await revealTool(path))) {
       showToast("That tool file no longer exists");
@@ -754,6 +767,8 @@ export default function SettingsPage() {
     (item) => !missingManual.some((missing) => missing.id === item.id),
   );
   const extras = pick(["sponsorblock"]);
+  const sponsorblock = downloadById.get("sponsorblock");
+  const sponsorblockReady = Boolean(sponsorblock && isReady(sponsorblock));
   const otherPlayers = pick(["iina", "potplayer"]).filter(
     (item) => item.platform !== null || isReady(item),
   );
@@ -1347,14 +1362,24 @@ export default function SettingsPage() {
         <Field
           label="SponsorBlock categories"
           hint={
-            <>
-              Requires the SponsorBlock script from <strong>Tools</strong>.
-              Uncheck every category to disable it. Extra player arguments still
-              override these.
-            </>
+            sponsorblockReady ? (
+              <>
+                Uncheck every category to disable it. Extra player arguments
+                still override these.
+              </>
+            ) : (
+              <span className="text-warning">
+                SponsorBlock is not installed — add the script in{" "}
+                <strong>Tools</strong> to use these categories.
+              </span>
+            )
           }
         >
-          <div className="grid gap-1.5 sm:grid-cols-2">
+          <div
+            className={`grid gap-1.5 sm:grid-cols-2 ${
+              sponsorblockReady ? "" : "pointer-events-none opacity-50"
+            }`}
+          >
             {SPONSORBLOCK_CATEGORIES.map(({ value, label }) => {
               const selected = settings.sponsorblockCategories
                 .split(";")
@@ -1368,6 +1393,7 @@ export default function SettingsPage() {
                     type="checkbox"
                     className="h-3.5 w-3.5 accent-accent"
                     checked={selected}
+                    disabled={!sponsorblockReady}
                     onChange={(e) => {
                       const next = new Set(
                         settings.sponsorblockCategories
@@ -1971,6 +1997,23 @@ export default function SettingsPage() {
                 </option>
               ))}
           </select>
+        </Field>
+        <Field
+          label="Data"
+          hint={
+            <span>
+              The server database, auth token and saved queue live in this
+              folder.
+            </span>
+          }
+        >
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void handleOpenData()}
+          >
+            Open data folder
+          </button>
         </Field>
         <Field
           label="Logs"

@@ -6,6 +6,7 @@ const api = {
     getToken: () => ipcRenderer.invoke("server:token"),
     status: () => ipcRenderer.invoke("server:status"),
     openLogs: () => ipcRenderer.invoke("server:openLogs"),
+    openData: () => ipcRenderer.invoke("server:openData"),
     probe: (url: string) => ipcRenderer.invoke("server:probe", url),
     remoteUrls: (fresh?: boolean) =>
       ipcRenderer.invoke("server:remoteUrls", fresh === true),
@@ -31,6 +32,8 @@ const api = {
     clear: () => ipcRenderer.invoke("history:clear"),
     restore: (entries: unknown[]) =>
       ipcRenderer.invoke("history:restore", entries),
+    exportFile: () => ipcRenderer.invoke("history:export"),
+    importFile: () => ipcRenderer.invoke("history:import"),
     replay: (url: string) => ipcRenderer.invoke("history:replay", url),
     queue: (url: string) => ipcRenderer.invoke("history:queue", url),
   },
@@ -71,6 +74,8 @@ const api = {
     mute: () => ipcRenderer.invoke("player:mute"),
     speed: (value: number) => ipcRenderer.invoke("player:speed", value),
     stop: () => ipcRenderer.invoke("player:stop"),
+    playNext: (url: string, title?: string, thumbnail?: string) =>
+      ipcRenderer.invoke("player:playNext", url, title, thumbnail),
     queueRemove: (index: number) =>
       ipcRenderer.invoke("player:queueRemove", index),
     queueMove: (index: number, direction: "up" | "down") =>

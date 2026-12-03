@@ -13,16 +13,19 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CopyIcon,
+  DownloadIcon,
   ExternalIcon,
   HistoryIcon,
   MoreIcon,
   PlayFillIcon,
   PlayIcon,
+  PlayNextIcon,
   QueueIcon,
   SearchIcon,
   SelectIcon,
   ShortsIcon,
   TrashIcon,
+  UploadIcon,
   XIcon,
 } from "../components/media/icons";
 import { MediaFilterBar } from "../components/media/MediaFilterBar";
@@ -33,10 +36,13 @@ import type { HistoryEntry } from "../lib/api";
 import {
   clearHistory,
   deleteHistory,
+  exportHistory,
   getHistory,
   getPlayerStatus,
   getWatchLater,
+  importHistory,
   openExternal,
+  playNext,
   queueUrl,
   replayUrl,
   restoreHistory,
@@ -56,7 +62,14 @@ import { useListSelection } from "../lib/useListSelection";
 import { useToast } from "../lib/useToast";
 
 type Filter = "all" | "progress" | "live" | "short";
-type RowAction = "play" | "queue" | "save" | "copy" | "open" | "remove";
+type RowAction =
+  | "play"
+  | "playNext"
+  | "queue"
+  | "save"
+  | "copy"
+  | "open"
+  | "remove";
 
 const HIDE_SHORTS_KEY = "ml-history-hide-shorts";
 const SITE_KEY = "ml-history-site";
@@ -498,6 +511,18 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     void load();
   };
 
+  const handlePlayNext = async (item: HistoryEntry) => {
+    if (!canQueue) {
+      showToast("Start a video before queueing", "toast-error");
+      return;
+    }
+    if (!(await playNext(item.url, item.title, item.thumbnail))) {
+      showToast("Could not add that video to the queue", "toast-error");
+      return;
+    }
+    showToast("Playing next");
+  };
+
   const handleToggleSave = async (item: HistoryEntry) => {
     try {
       const result = await toggleWatchLater(
@@ -590,6 +615,37 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     setConfirmingClear(true);
   };
 
+  const handleExport = async () => {
+    setPageMenuOpen(false);
+    const result = await exportHistory();
+    if (result.canceled) return;
+    if (result.error) {
+      showToast(`Export failed: ${result.error}`, "toast-error");
+      return;
+    }
+    showToast(
+      `Exported ${result.count ?? 0} ${
+        result.count === 1 ? "entry" : "entries"
+      }`,
+    );
+  };
+
+  const handleImport = async () => {
+    setPageMenuOpen(false);
+    const result = await importHistory();
+    if (result.canceled) return;
+    if (result.error) {
+      showToast(`Import failed: ${result.error}`, "toast-error");
+      return;
+    }
+    showToast(
+      `Imported ${result.imported ?? 0} ${
+        result.imported === 1 ? "entry" : "entries"
+      }`,
+    );
+    void load();
+  };
+
   const toggleRowMenu = (
     item: HistoryEntry,
     event: MouseEvent<HTMLButtonElement>,
@@ -608,6 +664,10 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     setMenuId(null);
     if (action === "play") {
       void handlePlay(item);
+      return;
+    }
+    if (action === "playNext") {
+      void handlePlayNext(item);
       return;
     }
     if (action === "queue") {
@@ -722,6 +782,18 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
                   label="Hide Shorts & Reels"
                   checked={hideShorts}
                   onClick={() => changeHideShorts(!hideShorts)}
+                />
+                <div className="my-1 h-px bg-border" />
+                <MenuItem
+                  icon={<DownloadIcon />}
+                  label="Export history"
+                  disabled={items.length === 0}
+                  onClick={() => void handleExport()}
+                />
+                <MenuItem
+                  icon={<UploadIcon />}
+                  label="Import history"
+                  onClick={() => void handleImport()}
                 />
                 <div className="my-1 h-px bg-border" />
                 <MenuItem
@@ -1184,6 +1256,13 @@ function RowMenu({
         icon={<PlayIcon />}
         label="Play now"
         onClick={() => onAction("play")}
+      />
+      <MenuItem
+        icon={<PlayNextIcon />}
+        label="Play next"
+        disabled={!canQueue}
+        hint={canQueue ? undefined : "Start a video before queueing"}
+        onClick={() => onAction("playNext")}
       />
       <MenuItem
         icon={<QueueIcon />}
