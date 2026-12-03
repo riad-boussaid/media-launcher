@@ -33,6 +33,51 @@ export async function getServerUrl(): Promise<string | null> {
   return opts.serverUrl;
 }
 
+interface ServerRequestInit extends RequestInit {
+  timeoutMs?: number;
+}
+
+/**
+ * Fetch a server path with the stored token and a timeout. Returns null when
+ * the server is unreachable (and drops the cached URL so discovery reruns).
+ */
+async function serverRequest(
+  path: string,
+  { timeoutMs = 5000, ...init }: ServerRequestInit = {},
+): Promise<Response | null> {
+  const serverUrl = await getServerUrl();
+  if (!serverUrl) return null;
+  try {
+    const token = await getAuthToken();
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    return await fetch(`${serverUrl}${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    // The cached server URL may be stale — clear it so the next call re-discovers.
+    cachedServerUrl = null;
+    return null;
+  }
+}
+
+/** The server's `{ err }` message, with a readable fallback. */
+async function responseError(res: Response): Promise<string> {
+  if (res.status === 401) {
+    return "Unauthorized — paste the server token in options.";
+  }
+  const text = await res.text().catch(() => "");
+  try {
+    const parsed = JSON.parse(text) as { err?: unknown };
+    if (typeof parsed.err === "string") return parsed.err;
+  } catch {
+    /* keep the raw body */
+  }
+  return text || `Server error: ${res.status}`;
+}
+
 export interface SendResult {
   success: boolean;
   error?: string;
@@ -146,26 +191,8 @@ export async function sendUrl(
       signal: AbortSignal.timeout(30000),
     });
 
-    if (res.status === 401) {
-      return {
-        success: false,
-        error: "Unauthorized — paste the server token in options.",
-      };
-    }
-
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      let detail = text;
-      try {
-        const parsed = JSON.parse(text) as { err?: unknown };
-        if (typeof parsed.err === "string") detail = parsed.err;
-      } catch {
-        /* keep the raw body */
-      }
-      return {
-        success: false,
-        error: detail || `Server error: ${res.status}`,
-      };
+      return { success: false, error: await responseError(res) };
     }
 
     const data: unknown = await res.json().catch(() => null);
@@ -239,25 +266,8 @@ export async function importPlaylist(
       body: JSON.stringify({ url }),
       signal: AbortSignal.timeout(35000),
     });
-    if (res.status === 401) {
-      return {
-        success: false,
-        error: "Unauthorized — paste the server token in options.",
-      };
-    }
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      let detail = text;
-      try {
-        const parsed = JSON.parse(text) as { err?: unknown };
-        if (typeof parsed.err === "string") detail = parsed.err;
-      } catch {
-        /* keep the raw body */
-      }
-      return {
-        success: false,
-        error: detail || `Server error: ${res.status}`,
-      };
+      return { success: false, error: await responseError(res) };
     }
     const data: unknown = await res.json().catch(() => null);
     const record =
@@ -306,62 +316,27 @@ export interface HistoryEntry {
 
 /** Server watch history, or null when the server can't be reached. */
 export async function getServerHistory(): Promise<HistoryEntry[] | null> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return null;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/history`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    return Array.isArray(data) ? (data as HistoryEntry[]) : null;
-  } catch {
-    // The cached server URL may be stale — clear it so the next call re-discovers.
-    cachedServerUrl = null;
-    return null;
-  }
+  const res = await serverRequest("/history", { cache: "no-store" });
+  if (!res?.ok) return null;
+  const data: unknown = await res.json();
+  return Array.isArray(data) ? (data as HistoryEntry[]) : null;
 }
 
 /** Deletes one entry; returns the fresh history, or null on failure. */
 export async function deleteServerHistory(
   id: string,
 ): Promise<HistoryEntry[] | null> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return null;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/history/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    return Array.isArray(data) ? (data as HistoryEntry[]) : null;
-  } catch {
-    cachedServerUrl = null;
-    return null;
-  }
+  const res = await serverRequest(`/history/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res?.ok) return null;
+  const data: unknown = await res.json();
+  return Array.isArray(data) ? (data as HistoryEntry[]) : null;
 }
 
 export async function clearServerHistory(): Promise<boolean> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return false;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/history`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    return res.ok;
-  } catch {
-    cachedServerUrl = null;
-    return false;
-  }
+  const res = await serverRequest("/history", { method: "DELETE" });
+  return res?.ok ?? false;
 }
 
 /** Records an entry (legacy-history migration); timestamp kept if provided. */
@@ -371,23 +346,12 @@ export async function addServerHistory(entry: {
   thumbnail?: string;
   timestamp?: number;
 }): Promise<boolean> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return false;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/history`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(entry),
-      signal: AbortSignal.timeout(5000),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await serverRequest("/history", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entry),
+  });
+  return res?.ok ?? false;
 }
 
 export interface WatchLaterEntry {
@@ -406,22 +370,10 @@ export interface WatchLaterEntry {
 
 /** Saved videos, or null when the server can't be reached. */
 export async function getServerWatchLater(): Promise<WatchLaterEntry[] | null> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return null;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/watch-later`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    return Array.isArray(data) ? (data as WatchLaterEntry[]) : null;
-  } catch {
-    cachedServerUrl = null;
-    return null;
-  }
+  const res = await serverRequest("/watch-later", { cache: "no-store" });
+  if (!res?.ok) return null;
+  const data: unknown = await res.json();
+  return Array.isArray(data) ? (data as WatchLaterEntry[]) : null;
 }
 
 /** Saves a URL; returns the server's entry (idempotent by URL), or null. */
@@ -430,66 +382,29 @@ export async function addServerWatchLater(entry: {
   title?: string;
   thumbnail?: string;
 }): Promise<WatchLaterEntry | null> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return null;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/watch-later`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(entry),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    return data && typeof data === "object" ? (data as WatchLaterEntry) : null;
-  } catch {
-    cachedServerUrl = null;
-    return null;
-  }
+  const res = await serverRequest("/watch-later", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entry),
+  });
+  if (!res?.ok) return null;
+  const data: unknown = await res.json();
+  return data && typeof data === "object" ? (data as WatchLaterEntry) : null;
 }
 
 /** Removes one saved video; returns the fresh list, or null on failure. */
 export async function deleteServerWatchLater(
   id: string,
 ): Promise<WatchLaterEntry[] | null> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return null;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(
-      `${serverUrl}/watch-later/${encodeURIComponent(id)}`,
-      {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(5000),
-      },
-    );
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    return Array.isArray(data) ? (data as WatchLaterEntry[]) : null;
-  } catch {
-    cachedServerUrl = null;
-    return null;
-  }
+  const res = await serverRequest(`/watch-later/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res?.ok) return null;
+  const data: unknown = await res.json();
+  return Array.isArray(data) ? (data as WatchLaterEntry[]) : null;
 }
 
 export async function clearServerWatchLater(): Promise<boolean> {
-  const serverUrl = await getServerUrl();
-  if (!serverUrl) return false;
-  try {
-    const token = await getAuthToken();
-    const res = await fetch(`${serverUrl}/watch-later`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    return res.ok;
-  } catch {
-    cachedServerUrl = null;
-    return false;
-  }
+  const res = await serverRequest("/watch-later", { method: "DELETE" });
+  return res?.ok ?? false;
 }

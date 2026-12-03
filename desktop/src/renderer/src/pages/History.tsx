@@ -26,6 +26,7 @@ import {
   TrashIcon,
   XIcon,
 } from "../components/media/icons";
+import { MediaFilterBar } from "../components/media/MediaFilterBar";
 import { MenuItem } from "../components/media/MenuItem";
 import { ShortBadge } from "../components/ShortBadge";
 import { Thumbnail } from "../components/Thumbnail";
@@ -52,10 +53,11 @@ import {
   stateLabel,
   timeLabel,
 } from "../lib/media";
+import { useListSelection } from "../lib/useListSelection";
+import { useToast } from "../lib/useToast";
 
 type Filter = "all" | "progress" | "live" | "short";
 type RowAction = "play" | "queue" | "save" | "copy" | "open" | "remove";
-type ToastState = { msg: string; variant: string; undo?: () => void };
 
 const HIDE_SHORTS_KEY = "ml-history-hide-shorts";
 const SITE_KEY = "ml-history-site";
@@ -70,7 +72,6 @@ const GROUP_ORDER = [
 
 const SHELF_LIMIT = 3;
 const DELETE_UNDO_MS = 5000;
-const TOAST_UNDO_MS = 4800;
 
 function isLiveNow(item: HistoryEntry): boolean {
   return item.liveStatus === "live" || item.liveStatus === "upcoming";
@@ -83,8 +84,6 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const [site, setSite] = useState<string>(
     () => localStorage.getItem(SITE_KEY) || "all",
   );
-  const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -96,10 +95,8 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const [hideShorts, setHideShorts] = useState(
     () => localStorage.getItem(HIDE_SHORTS_KEY) === "1",
   );
-  const [toast, setToast] = useState<ToastState | null>(null);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Row and bulk removals commit after a short undo window; pending ids stay
   // hidden from refreshes until the delayed delete finishes. Clear-all uses
   // the server's bulk clear plus a snapshot for its undo instead.
@@ -109,35 +106,10 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   } | null>(null);
   const pendingIdsRef = useRef<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
-  const selectAllRef = useRef<HTMLInputElement>(null);
-  // Anchor for shift-click range selection: the last row picked without Shift.
-  const lastSelectedIdRef = useRef<string | null>(null);
   const lastFocusRef = useRef(0);
   const mountedRef = useRef(true);
 
-  const showToast = (
-    msg: string,
-    variant = "toast-success",
-    undo?: () => void,
-  ) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToast({ msg, variant, undo });
-    toastTimerRef.current = setTimeout(
-      () => {
-        toastTimerRef.current = null;
-        setToast(null);
-      },
-      undo ? TOAST_UNDO_MS : 2200,
-    );
-  };
-
-  const hideToast = () => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = null;
-    }
-    setToast(null);
-  };
+  const { toast, showToast, hideToast } = useToast();
 
   const load = useCallback(async () => {
     try {
@@ -261,12 +233,27 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     }));
   }, [filtered]);
 
+  const {
+    selectMode,
+    selected,
+    setSelected,
+    selectedCount: visibleSelectedCount,
+    allSelected,
+    selectAllRef,
+    enterSelectMode: startSelectMode,
+    exitSelectMode,
+    clearSelection,
+    toggleSelect,
+    toggleSelectAll,
+  } = useListSelection({
+    rangeIds: grouped.flatMap((group) =>
+      group.entries.map((entry) => entry.id),
+    ),
+    allIds: filtered.map((item) => item.id),
+    identity: filtered,
+  });
+
   const visibleProgressCount = filtered.filter(isProgressEntry).length;
-  const visibleSelectedCount = filtered.filter((item) =>
-    selected.has(item.id),
-  ).length;
-  const allSelected =
-    filtered.length > 0 && visibleSelectedCount === filtered.length;
   const searchReady = items.length > 0;
   const showShelf =
     shelfItems.length > 0 &&
@@ -302,10 +289,6 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = null;
-      }
       const pending = pendingRef.current;
       if (pending) {
         clearTimeout(pending.timer);
@@ -349,18 +332,25 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
         return;
       }
       if (selectMode) {
-        setSelected(new Set());
-        setSelectMode(false);
+        exitSelectMode();
         return;
       }
       if (search) {
         setSearch("");
-        setSelected(new Set());
+        clearSelection();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menuId, pageMenuOpen, confirmingClear, selectMode, search]);
+  }, [
+    menuId,
+    pageMenuOpen,
+    confirmingClear,
+    selectMode,
+    search,
+    exitSelectMode,
+    clearSelection,
+  ]);
 
   useEffect(() => {
     if (!menuId && !pageMenuOpen) return;
@@ -377,42 +367,6 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [menuId, pageMenuOpen]);
-
-  useEffect(() => {
-    if (!selectMode) lastSelectedIdRef.current = null;
-  }, [selectMode]);
-
-  // Chromium turns Shift+wheel into horizontal scrolling, which leaves the
-  // list stuck while Shift is held to extend a selection. Scroll it vertically.
-  useEffect(() => {
-    if (!selectMode) return;
-    const onWheel = (event: WheelEvent) => {
-      if (!event.shiftKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target;
-      const scroller =
-        target instanceof Element ? target.closest<HTMLElement>("main") : null;
-      const delta = event.deltaY || event.deltaX;
-      if (!scroller || delta === 0) return;
-      event.preventDefault();
-      scroller.scrollTop += delta;
-    };
-    window.addEventListener("wheel", onWheel, { passive: false });
-    return () => window.removeEventListener("wheel", onWheel);
-  }, [selectMode]);
-
-  // A rebuilt list makes the old anchor ambiguous; the next Shift-click starts
-  // a fresh range instead of guessing.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: filtered is the identity trigger, not a value read here
-  useEffect(() => {
-    lastSelectedIdRef.current = null;
-  }, [filtered]);
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate =
-        visibleSelectedCount > 0 && !allSelected;
-    }
-  }, [visibleSelectedCount, allSelected]);
 
   useEffect(() => {
     let cancelled = false;
@@ -518,50 +472,7 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     setConfirmingClear(false);
     setMenuId(null);
     setPageMenuOpen(false);
-    setSelected(new Set());
-    lastSelectedIdRef.current = null;
-    setSelectMode(true);
-  };
-
-  const exitSelectMode = () => {
-    setSelected(new Set());
-    lastSelectedIdRef.current = null;
-    setSelectMode(false);
-  };
-
-  const toggleSelect = (id: string, shiftKey = false) => {
-    // Shift-click extends the selection from the last picked row to this one
-    // and applies the clicked row's new state to the whole range, like Explorer.
-    const ids = grouped.flatMap((group) =>
-      group.entries.map((entry) => entry.id),
-    );
-    const anchorId = lastSelectedIdRef.current;
-    const anchorIndex = anchorId ? ids.indexOf(anchorId) : -1;
-    const targetIndex = ids.indexOf(id);
-    setSelected((prev) => {
-      const next = new Set(prev);
-      const select = !prev.has(id);
-      if (shiftKey && anchorIndex !== -1 && targetIndex !== -1) {
-        const start = Math.min(anchorIndex, targetIndex);
-        const end = Math.max(anchorIndex, targetIndex);
-        for (let i = start; i <= end; i += 1) {
-          if (select) next.add(ids[i]);
-          else next.delete(ids[i]);
-        }
-        return next;
-      }
-      if (select) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-    lastSelectedIdRef.current = id;
-  };
-
-  const toggleSelectAll = () => {
-    lastSelectedIdRef.current = null;
-    setSelected(
-      allSelected ? new Set() : new Set(filtered.map((item) => item.id)),
-    );
+    startSelectMode();
   };
 
   const handlePlay = async (item: HistoryEntry) => {
@@ -642,7 +553,7 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     const idSet = new Set(ids);
     setItems((prev) => prev.filter((entry) => !idSet.has(entry.id)));
     setSelected(new Set());
-    setSelectMode(false);
+    exitSelectMode();
     scheduleDelete(
       ids,
       ids.length === 1 ? "1 entry removed" : `${ids.length} entries removed`,
@@ -660,7 +571,7 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     }
     setItems([]);
     setSelected(new Set());
-    setSelectMode(false);
+    exitSelectMode();
     setSearch("");
     setFilter("all");
     setSite("all");
@@ -675,7 +586,7 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const openClearConfirm = () => {
     setPageMenuOpen(false);
     setMenuId(null);
-    setSelectMode(false);
+    exitSelectMode();
     setSelected(new Set());
     setConfirmingClear(true);
   };
@@ -765,48 +676,16 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
             )}
           </div>
 
-          <fieldset className="order-3 m-0 flex w-full min-w-0 flex-none gap-0.5 rounded-[9px] border border-border bg-surface p-0.5 max-[420px]:gap-0 min-[620px]:order-none min-[620px]:w-auto">
-            <legend className="sr-only">Filter history</legend>
-            {filterChips.map((chip) => (
-              <button
-                key={chip.value}
-                type="button"
-                aria-pressed={filter === chip.value}
-                className={`inline-flex h-[26px] flex-1 items-center justify-center gap-1 rounded-md px-2.5 text-[11.5px] font-medium transition-colors max-[420px]:px-1 max-[420px]:text-[10.5px] min-[620px]:flex-none ${
-                  filter === chip.value
-                    ? "bg-elevated text-text"
-                    : "text-muted hover:text-text"
-                }`}
-                onClick={() => changeFilter(chip.value)}
-              >
-                {chip.label}
-                <span
-                  className={`text-[11px] tabular-nums max-[420px]:hidden ${
-                    filter === chip.value ? "text-text-dim" : "text-muted"
-                  }`}
-                >
-                  {chip.count}
-                </span>
-              </button>
-            ))}
-          </fieldset>
-
-          {siteOptions.length > 1 && (
-            <select
-              className="select h-9 w-auto max-w-[160px] flex-none cursor-pointer rounded-lg border border-border bg-surface pl-2.5 pr-8 text-[12px] text-text outline-none transition-colors focus:border-accent/50 focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_10%,transparent)]"
-              value={site}
-              onChange={(event) => changeSite(event.target.value)}
-              aria-label="Filter by site"
-              title="Filter by site"
-            >
-              <option value="all">All sites ({baseItems.length})</option>
-              {siteOptions.map((option) => (
-                <option key={option.host} value={option.host}>
-                  {option.host} ({option.count})
-                </option>
-              ))}
-            </select>
-          )}
+          <MediaFilterBar
+            legend="Filter history"
+            chips={filterChips}
+            filter={filter}
+            onFilterChange={changeFilter}
+            site={site}
+            siteOptions={siteOptions}
+            onSiteChange={changeSite}
+            totalCount={baseItems.length}
+          />
 
           {!selectMode && (
             <button
