@@ -11,6 +11,7 @@ export const settings = sqliteTable("settings", {
   volume: integer("volume").notNull().default(100),
   speed: real("speed").notNull().default(1),
   subLang: text("sub_lang").notNull().default(""),
+  historyLimit: integer("history_limit").notNull().default(200),
   autoStart: integer("auto_start", { mode: "boolean" })
     .notNull()
     .default(false),

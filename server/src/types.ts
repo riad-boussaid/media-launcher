@@ -7,6 +7,7 @@ export interface Settings {
   volume: number;
   speed: number;
   subLang: string;
+  historyLimit: number;
   autoStart: boolean;
   startMinimized: boolean;
   resumePlayback: boolean;

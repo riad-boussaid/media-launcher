@@ -36,7 +36,8 @@ Send videos from your browser to an external media player (mpv) with one click.
 - **History and resume**: watch history is stored by the local server and
   partially watched videos resume where they left off, including queued and
   playlist tracks when they load. History rows are keyboard-accessible and
-  reveal their actions on focus.
+  reveal their actions on focus. The newest 200 entries are kept by default;
+  Settings → Advanced can change the limit.
 - **Desktop playback defaults**: volume, speed, and subtitle language apply to
   every mpv launch from the desktop; extra player arguments still take priority.
 - **Watch Later**: save videos from the in-page or thumbnail Save buttons, the

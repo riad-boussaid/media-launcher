@@ -11,11 +11,12 @@ process.env.AUTH_TOKEN = "test-token";
 let routes: {
   request: (path: string, init?: RequestInit) => Promise<Response>;
 };
+let db: typeof import("../server/src/db.ts");
 let closeDatabase: () => void;
 
 before(async () => {
   const { initAuthToken } = await import("../server/src/auth.ts");
-  const db = await import("../server/src/db.ts");
+  db = await import("../server/src/db.ts");
   initAuthToken(dataDir);
   db.initDatabase();
   closeDatabase = db.closeDatabase;
@@ -52,26 +53,35 @@ test("settings and player routes are mounted", async () => {
     volume?: number;
     speed?: number;
     subLang?: string;
+    historyLimit?: number;
   };
   assert.equal(body.player, "mpv");
   assert.equal(body.volume, 100);
   assert.equal(body.speed, 1);
   assert.equal(body.subLang, "");
+  assert.equal(body.historyLimit, 200);
 
   const updated = await routes.request("/settings", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ volume: 55, speed: 1.5, subLang: "en,eng" }),
+    body: JSON.stringify({
+      volume: 55,
+      speed: 1.5,
+      subLang: "en,eng",
+      historyLimit: 300,
+    }),
   });
   assert.equal(updated.status, 200);
   const changed = (await updated.json()) as {
     volume: number;
     speed: number;
     subLang: string;
+    historyLimit: number;
   };
   assert.equal(changed.volume, 55);
   assert.equal(changed.speed, 1.5);
   assert.equal(changed.subLang, "en,eng");
+  assert.equal(changed.historyLimit, 300);
 
   const invalid = await routes.request("/settings", {
     method: "PUT",
@@ -135,4 +145,25 @@ test("thumbnail proxy rejects private and loopback targets", async () => {
     );
     assert.equal(res.status, 400, target);
   }
+});
+
+test("history limit trims the oldest entries", () => {
+  db.setSettings({ historyLimit: 2 });
+  for (let i = 1; i <= 3; i += 1) {
+    db.importHistoryEntry({
+      url: `https://example.com/video-${i}`,
+      title: `Video ${i}`,
+      thumbnail: "",
+      timestamp: Date.now() + i,
+      position: 0,
+      duration: 0,
+      completed: false,
+      liveStatus: "",
+      isShort: false,
+    });
+  }
+  const history = db.getHistory();
+  assert.equal(history.length, 2);
+  assert.equal(history[0].title, "Video 3");
+  assert.equal(history[1].title, "Video 2");
 });

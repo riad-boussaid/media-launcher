@@ -54,6 +54,8 @@ const PLAYERS = [
   { value: "custom", label: "Custom..." },
 ];
 
+const HISTORY_LIMITS = [100, 200, 500, 1000];
+
 const PLAYER_EXE: Record<string, (s: Settings) => string> = {
   mpv: () => "mpv",
   iina: () => "iina",
@@ -1885,6 +1887,29 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+        </Field>
+        <Field
+          label="History size"
+          hint={
+            <span>
+              Older entries are pruned automatically. Lowering this trims the
+              list immediately.
+            </span>
+          }
+        >
+          <select
+            className="input select"
+            value={settings.historyLimit}
+            onChange={(e) => update({ historyLimit: Number(e.target.value) })}
+          >
+            {[...new Set([...HISTORY_LIMITS, settings.historyLimit])]
+              .sort((a, b) => a - b)
+              .map((limit) => (
+                <option key={limit} value={limit}>
+                  {limit} entries
+                </option>
+              ))}
+          </select>
         </Field>
         <Field
           label="Logs"

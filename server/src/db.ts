@@ -66,6 +66,7 @@ export function initDatabase(): void {
       volume INTEGER NOT NULL DEFAULT 100,
       speed REAL NOT NULL DEFAULT 1,
       sub_lang TEXT NOT NULL DEFAULT '',
+      history_limit INTEGER NOT NULL DEFAULT 200,
       auto_start INTEGER NOT NULL DEFAULT 0,
       start_minimized INTEGER NOT NULL DEFAULT 0,
       resume_enabled INTEGER NOT NULL DEFAULT 1,
@@ -133,6 +134,7 @@ export function initDatabase(): void {
         volume: 100,
         speed: 1,
         subLang: "",
+        historyLimit: 200,
         autoStart: false,
         startMinimized: false,
       })
@@ -141,6 +143,7 @@ export function initDatabase(): void {
 
   // Legacy migration: merge mpv_args into player_args if needed
   migrateMpvArgs(sqlite);
+  trimHistory(getSettings().historyLimit);
 }
 
 // Adds columns introduced after the initial release to databases created by
@@ -224,6 +227,11 @@ function migrateAddColumns(sqlite: Database.Database): void {
   if (!settingsCols.some((c) => c.name === "sub_lang")) {
     sqlite.exec(
       "ALTER TABLE settings ADD COLUMN sub_lang TEXT NOT NULL DEFAULT ''",
+    );
+  }
+  if (!settingsCols.some((c) => c.name === "history_limit")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN history_limit INTEGER NOT NULL DEFAULT 200",
     );
   }
   if (!settingsCols.some((c) => c.name === "resume_enabled")) {
@@ -436,6 +444,7 @@ export function getSettings(): Settings {
       volume: 100,
       speed: 1,
       subLang: "",
+      historyLimit: 200,
       autoStart: false,
       startMinimized: false,
       resumePlayback: true,
@@ -451,6 +460,7 @@ export function getSettings(): Settings {
     volume: r.volume,
     speed: r.speed,
     subLang: r.subLang,
+    historyLimit: r.historyLimit,
     autoStart: r.autoStart,
     startMinimized: r.startMinimized,
     resumePlayback: r.resumeEnabled,
@@ -489,6 +499,14 @@ export function setSettings(partial: SettingsUpdate): Settings {
   if (partial.subLang !== undefined && typeof partial.subLang !== "string") {
     throw new Error("subLang must be a string");
   }
+  if (
+    partial.historyLimit !== undefined &&
+    (!Number.isInteger(partial.historyLimit) ||
+      partial.historyLimit < 1 ||
+      partial.historyLimit > 10_000)
+  ) {
+    throw new Error("historyLimit must be an integer between 1 and 10000");
+  }
 
   const update: Record<string, unknown> = {};
   if (partial.player !== undefined) update.player = partial.player;
@@ -502,6 +520,8 @@ export function setSettings(partial: SettingsUpdate): Settings {
   if (partial.volume !== undefined) update.volume = Math.round(partial.volume);
   if (partial.speed !== undefined) update.speed = partial.speed;
   if (partial.subLang !== undefined) update.subLang = partial.subLang.trim();
+  if (partial.historyLimit !== undefined)
+    update.historyLimit = partial.historyLimit;
   if (partial.autoStart !== undefined)
     update.autoStart = Boolean(partial.autoStart);
   if (partial.startMinimized !== undefined)
@@ -517,10 +537,19 @@ export function setSettings(partial: SettingsUpdate): Settings {
       .where(eq(schema.settings.id, 1))
       .run();
   }
+  if (partial.historyLimit !== undefined) trimHistory(partial.historyLimit);
   return getSettings();
 }
 
-const HISTORY_LIMIT = 200;
+/** Drops history rows beyond the newest `limit` entries. */
+function trimHistory(limit: number): void {
+  db.$client
+    .prepare(
+      "DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY timestamp DESC LIMIT ?)",
+    )
+    .run(limit);
+}
+
 const QUEUE_METADATA_LOOKUP_LIMIT = 500;
 
 export function getHistory(): HistoryEntry[] {
@@ -528,7 +557,7 @@ export function getHistory(): HistoryEntry[] {
     .select()
     .from(schema.history)
     .orderBy(desc(schema.history.timestamp))
-    .limit(HISTORY_LIMIT)
+    .limit(getSettings().historyLimit)
     .all();
 }
 
@@ -566,6 +595,7 @@ export function addHistory(
     isShort: isShortUrl(url) || existing?.isShort || false,
   };
   db.insert(schema.history).values(entry).run();
+  trimHistory(getSettings().historyLimit);
   return entry;
 }
 
@@ -605,6 +635,7 @@ export function importHistoryEntry(entry: ImportedHistoryEntry): HistoryEntry {
     isShort: entry.isShort || existing?.isShort || false,
   };
   db.insert(schema.history).values(row).run();
+  trimHistory(getSettings().historyLimit);
   return row;
 }
 
