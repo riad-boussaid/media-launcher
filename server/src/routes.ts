@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { getConnInfo } from "@hono/node-server/conninfo";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import {
   consumePairingCode,
   extractToken,
@@ -132,6 +132,22 @@ function isOptions(value: unknown): value is string[] {
 
 function isQueueIndex(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** Runs a player command and maps failure to the usual 409 response. */
+async function playerCommand(
+  c: Context,
+  run: () => Promise<boolean>,
+  options: { error?: string; status?: 409 | 503 } = {},
+) {
+  const ok = await run();
+  if (!ok) {
+    return c.json(
+      { err: options.error ?? "No mpv instance with IPC connected" },
+      options.status ?? 409,
+    );
+  }
+  return c.json({ data: "ok" });
 }
 
 function playlistSources(
@@ -517,32 +533,18 @@ app.post("/player/queue/restore", async (c) => {
   return c.json({ data: "ok", count: items.length });
 });
 
-app.post("/player/pause", async (c) => {
-  const ok = await togglePause();
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/pause", (c) => playerCommand(c, togglePause));
 
-app.post("/player/skip", async (c) => {
-  const ok = await skipTrack();
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/skip", (c) => playerCommand(c, skipTrack));
 
 app.post("/player/queue/remove", async (c) => {
   const { index } = await c.req.json<{ index?: unknown }>();
   if (!isQueueIndex(index)) {
     return c.json({ err: "index must be a non-negative integer" }, 400);
   }
-  const ok = await removeQueueItem(index);
-  if (!ok) {
-    return c.json({ err: "Could not remove that queued item" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => removeQueueItem(index), {
+    error: "Could not remove that queued item",
+  });
 });
 
 app.post("/player/queue/move", async (c) => {
@@ -556,11 +558,9 @@ app.post("/player/queue/move", async (c) => {
   if (direction !== "up" && direction !== "down") {
     return c.json({ err: "direction must be up or down" }, 400);
   }
-  const ok = await moveQueueItem(index, direction);
-  if (!ok) {
-    return c.json({ err: "Could not move that queued item" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => moveQueueItem(index, direction), {
+    error: "Could not move that queued item",
+  });
 });
 
 app.post("/player/queue/move-to", async (c) => {
@@ -574,31 +574,25 @@ app.post("/player/queue/move-to", async (c) => {
       400,
     );
   }
-  const ok = await moveQueueItemTo(index, target);
-  if (!ok) {
-    return c.json({ err: "Could not move that queued item" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => moveQueueItemTo(index, target), {
+    error: "Could not move that queued item",
+  });
 });
 
-app.post("/player/queue/shuffle", async (c) => {
-  const ok = await shuffleQueue();
-  if (!ok) {
-    return c.json({ err: "Need at least two queued items to shuffle" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/queue/shuffle", (c) =>
+  playerCommand(c, shuffleQueue, {
+    error: "Need at least two queued items to shuffle",
+  }),
+);
 
 app.post("/player/queue/play", async (c) => {
   const { index } = await c.req.json<{ index?: unknown }>();
   if (!isQueueIndex(index)) {
     return c.json({ err: "index must be a non-negative integer" }, 400);
   }
-  const ok = await playQueueItem(index);
-  if (!ok) {
-    return c.json({ err: "Could not play that queued item" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => playQueueItem(index), {
+    error: "Could not play that queued item",
+  });
 });
 
 app.post("/player/queue/load-playlist", async (c) => {
@@ -688,13 +682,9 @@ app.post("/player/queue/load-playlist", async (c) => {
   });
 });
 
-app.post("/player/queue/clear", async (c) => {
-  const ok = await clearQueue();
-  if (!ok) {
-    return c.json({ err: "Could not clear the queue" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/queue/clear", (c) =>
+  playerCommand(c, clearQueue, { error: "Could not clear the queue" }),
+);
 
 app.post("/player/queue/remove-playlist", async (c) => {
   const body: { playlistId?: unknown } = await c.req
@@ -704,11 +694,9 @@ app.post("/player/queue/remove-playlist", async (c) => {
   if (typeof playlistId !== "string" || !playlistId) {
     return c.json({ err: "playlistId is required" }, 400);
   }
-  const ok = await removePlaylistFromQueue(playlistId);
-  if (!ok) {
-    return c.json({ err: "Could not remove that playlist" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => removePlaylistFromQueue(playlistId), {
+    error: "Could not remove that playlist",
+  });
 });
 
 app.post("/player/queue/clear-played", async (c) => {
@@ -719,13 +707,14 @@ app.post("/player/queue/clear-played", async (c) => {
   if (playlistId !== undefined && typeof playlistId !== "string") {
     return c.json({ err: "playlistId must be a string" }, 400);
   }
-  const ok = await clearPlayedPlaylist(
-    typeof playlistId === "string" ? playlistId : undefined,
+  return playerCommand(
+    c,
+    () =>
+      clearPlayedPlaylist(
+        typeof playlistId === "string" ? playlistId : undefined,
+      ),
+    { error: "Could not clear played tracks" },
   );
-  if (!ok) {
-    return c.json({ err: "Could not clear played tracks" }, 409);
-  }
-  return c.json({ data: "ok" });
 });
 
 app.post("/player/clear-error", async (c) => {
@@ -733,21 +722,9 @@ app.post("/player/clear-error", async (c) => {
   return c.json({ data: "ok" });
 });
 
-app.post("/player/chapter-prev", async (c) => {
-  const ok = await chapterPrev();
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/chapter-prev", (c) => playerCommand(c, chapterPrev));
 
-app.post("/player/chapter-next", async (c) => {
-  const ok = await chapterNext();
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/chapter-next", (c) => playerCommand(c, chapterNext));
 
 app.post("/player/seek", async (c) => {
   const { position } = await c.req.json<{ position?: number }>();
@@ -758,11 +735,7 @@ app.post("/player/seek", async (c) => {
   ) {
     return c.json({ err: "position must be a non-negative number" }, 400);
   }
-  const ok = await seekTo(position);
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => seekTo(position));
 });
 
 app.post("/player/volume", async (c) => {
@@ -770,31 +743,17 @@ app.post("/player/volume", async (c) => {
   if (typeof volume !== "number" || !Number.isFinite(volume)) {
     return c.json({ err: "volume must be a number" }, 400);
   }
-  const ok = await setVolume(volume);
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => setVolume(volume));
 });
 
-app.post("/player/mute", async (c) => {
-  const ok = await toggleMute();
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/mute", (c) => playerCommand(c, toggleMute));
 
 app.post("/player/repeat", async (c) => {
   const { mode } = await c.req.json<{ mode?: unknown }>();
   if (mode !== "off" && mode !== "one" && mode !== "all") {
     return c.json({ err: "mode must be off, one, or all" }, 400);
   }
-  const ok = await setRepeatMode(mode);
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => setRepeatMode(mode));
 });
 
 app.post("/player/speed", async (c) => {
@@ -802,20 +761,10 @@ app.post("/player/speed", async (c) => {
   if (typeof speed !== "number" || !Number.isFinite(speed)) {
     return c.json({ err: "speed must be a number" }, 400);
   }
-  const ok = await setSpeed(speed);
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
+  return playerCommand(c, () => setSpeed(speed));
 });
 
-app.post("/player/stop", async (c) => {
-  const ok = await stopPlayback();
-  if (!ok) {
-    return c.json({ err: "No mpv instance with IPC connected" }, 409);
-  }
-  return c.json({ data: "ok" });
-});
+app.post("/player/stop", (c) => playerCommand(c, stopPlayback));
 
 // --- Remote-control pairing + session management ---
 

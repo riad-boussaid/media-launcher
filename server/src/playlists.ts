@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { getSettings } from "./db.js";
-import { findYtDlp } from "./metadata.js";
+import { findYtDlp, runYtDlp } from "./ytdlp.js";
 
 // Playlists are resolved explicitly instead of letting mpv's ytdl_hook handle
 // them: the hook defaults to --no-playlist and drops all track metadata. A
@@ -153,123 +152,106 @@ function buildVideo(
   };
 }
 
-function runResolver(
+async function runResolver(
   value: string,
   start = 1,
   end = PLAYLIST_ENTRY_LIMIT,
   rotate = true,
 ): Promise<PlaylistInfo | null> {
-  return new Promise((resolve) => {
-    const ytDlp = findYtDlp(getSettings().binDir);
-    const proc = spawn(
-      ytDlp,
-      [
-        "--flat-playlist",
-        "--dump-single-json",
-        "--no-warnings",
-        "--playlist-start",
-        String(start),
-        "--playlist-end",
-        String(end),
-        "--",
-        value,
-      ],
-      { stdio: ["ignore", "pipe", "pipe"], timeout: RESOLVE_TIMEOUT_MS },
+  const ytDlp = findYtDlp(getSettings().binDir);
+  const result = await runYtDlp(
+    ytDlp,
+    [
+      "--flat-playlist",
+      "--dump-single-json",
+      "--no-warnings",
+      "--playlist-start",
+      String(start),
+      "--playlist-end",
+      String(end),
+      "--",
+      value,
+    ],
+    { timeoutMs: RESOLVE_TIMEOUT_MS, maxStderr: 2000 },
+  );
+
+  if (result.error) {
+    console.warn(`[playlist] yt-dlp error: ${result.error.message}`);
+    return null;
+  }
+  if (result.code !== 0 || !result.stdout.trim()) {
+    console.warn(
+      `[playlist] yt-dlp failed (${result.code})${result.stderr ? `: ${result.stderr.trim().split("\n").pop()}` : ""}`,
     );
+    return null;
+  }
+  let parsed: RawPlaylist;
+  try {
+    parsed = JSON.parse(result.stdout) as RawPlaylist;
+  } catch {
+    console.warn("[playlist] yt-dlp returned invalid JSON");
+    return null;
+  }
+  const rawEntries = Array.isArray(parsed.entries)
+    ? (parsed.entries as RawEntry[])
+    : [];
+  const youtube = youtubeHost(new URL(value).hostname.toLowerCase());
+  const all = rawEntries
+    .map((entry, index) => buildVideo(entry, index, youtube, start))
+    .filter((entry): entry is PlaylistVideo => entry !== null);
+  if (all.length < rawEntries.length) {
+    console.warn(
+      `[playlist] skipped ${rawEntries.length - all.length} unavailable/invalid entries`,
+    );
+  }
 
-    let stdout = "";
-    let stderr = "";
-    proc.stdout?.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
-    });
-    proc.stderr?.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString()).slice(-2000);
-    });
-    proc.once("error", (err) => {
-      console.warn(`[playlist] yt-dlp error: ${err.message}`);
-      resolve(null);
-    });
-    proc.once("close", (code) => {
-      if (code !== 0 || !stdout.trim()) {
-        console.warn(
-          `[playlist] yt-dlp failed (${code})${stderr ? `: ${stderr.trim().split("\n").pop()}` : ""}`,
-        );
-        resolve(null);
-        return;
-      }
-      let parsed: RawPlaylist;
-      try {
-        parsed = JSON.parse(stdout) as RawPlaylist;
-      } catch {
-        console.warn("[playlist] yt-dlp returned invalid JSON");
-        resolve(null);
-        return;
-      }
-      const rawEntries = Array.isArray(parsed.entries)
-        ? (parsed.entries as RawEntry[])
-        : [];
-      const youtube = youtubeHost(new URL(value).hostname.toLowerCase());
-      const all = rawEntries
-        .map((entry, index) => buildVideo(entry, index, youtube, start))
-        .filter((entry): entry is PlaylistVideo => entry !== null);
-      if (all.length < rawEntries.length) {
-        console.warn(
-          `[playlist] skipped ${rawEntries.length - all.length} unavailable/invalid entries`,
-        );
-      }
-
-      // Deduplicate while preserving playlist order.
-      const seen = new Set<string>();
-      let entries = all.filter((entry) => {
-        if (seen.has(entry.url)) return false;
-        seen.add(entry.url);
-        return true;
-      });
-
-      // Starting playback from a watch URL should begin at that video.
-      if (youtube && rotate) {
-        try {
-          const currentId = new URL(value).searchParams.get("v");
-          if (currentId) {
-            const index = entries.findIndex((entry) =>
-              entry.url.includes(currentId),
-            );
-            if (index > 0) entries = entries.slice(index);
-          }
-        } catch {
-          // Keep the playlist order.
-        }
-      }
-
-      if (entries.length === 0) {
-        resolve(null);
-        return;
-      }
-
-      const maxIndex = entries.reduce(
-        (max, entry) => Math.max(max, entry.playlistIndex),
-        0,
-      );
-      const total =
-        typeof parsed.playlist_count === "number" &&
-        parsed.playlist_count >= maxIndex
-          ? parsed.playlist_count
-          : maxIndex || entries.length;
-      resolve({
-        id:
-          typeof parsed.id === "string" && parsed.id
-            ? parsed.id
-            : createHash("sha1").update(value).digest("hex").slice(0, 12),
-        title:
-          typeof parsed.title === "string" && parsed.title
-            ? parsed.title
-            : "Playlist",
-        entries,
-        total,
-        truncated: total > maxIndex,
-      });
-    });
+  // Deduplicate while preserving playlist order.
+  const seen = new Set<string>();
+  let entries = all.filter((entry) => {
+    if (seen.has(entry.url)) return false;
+    seen.add(entry.url);
+    return true;
   });
+
+  // Starting playback from a watch URL should begin at that video.
+  if (youtube && rotate) {
+    try {
+      const currentId = new URL(value).searchParams.get("v");
+      if (currentId) {
+        const index = entries.findIndex((entry) =>
+          entry.url.includes(currentId),
+        );
+        if (index > 0) entries = entries.slice(index);
+      }
+    } catch {
+      // Keep the playlist order.
+    }
+  }
+
+  if (entries.length === 0) return null;
+
+  const maxIndex = entries.reduce(
+    (max, entry) => Math.max(max, entry.playlistIndex),
+    0,
+  );
+  const total =
+    typeof parsed.playlist_count === "number" &&
+    parsed.playlist_count >= maxIndex
+      ? parsed.playlist_count
+      : maxIndex || entries.length;
+  return {
+    id:
+      typeof parsed.id === "string" && parsed.id
+        ? parsed.id
+        : createHash("sha1").update(value).digest("hex").slice(0, 12),
+    title:
+      typeof parsed.title === "string" && parsed.title
+        ? parsed.title
+        : "Playlist",
+    entries,
+    total,
+    truncated: total > maxIndex,
+  };
 }
 
 export async function fetchPlaylistInfo(
