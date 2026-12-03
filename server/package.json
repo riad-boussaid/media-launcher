@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "watch": "tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-remote-assets.mjs",
     "type-check": "tsc --noEmit",
     "start": "node dist/index.js",
     "lint": "biome check src/",

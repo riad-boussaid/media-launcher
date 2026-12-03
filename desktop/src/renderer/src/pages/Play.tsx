@@ -1,10 +1,4 @@
-import {
-  type DragEvent,
-  type JSX,
-  type ReactNode,
-  useEffect,
-  useState,
-} from "react";
+import { type DragEvent, type ReactNode, useEffect, useState } from "react";
 import { isLiveLike, LiveBadge } from "../components/LiveBadge";
 import {
   BookmarkIcon,

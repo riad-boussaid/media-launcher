@@ -1,7 +1,6 @@
 import {
   type JSX,
   type MouseEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -62,7 +61,6 @@ import { formatTime, hostOf, relativeTime } from "../lib/format";
 import {
   isInProgress,
   progressPercent,
-  remainingSeconds,
   rowTime,
   stateLabel,
   timeLabel,

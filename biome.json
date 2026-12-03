@@ -47,5 +47,20 @@
       "extensions/chrome/src/**",
       "extensions/firefox/src/**"
     ]
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["server/src/remote/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noInnerDeclarations": "off"
+          },
+          "style": {
+            "useTemplate": "off"
+          }
+        }
+      }
+    }
+  ]
 }
