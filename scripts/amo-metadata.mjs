@@ -45,7 +45,7 @@ const approvalNotes = [
   "Build instructions for AMO review:",
   `The attached source archive is a clean export of the v${version} tag.`,
   "Requirements: Node.js 22+ and pnpm 11+.",
-  "From the media-launcher-${version}/ directory inside the archive:",
+  `From the media-launcher-${version}/ directory inside the archive:`,
   "  pnpm install",
   "  pnpm -C extensions/firefox install --frozen-lockfile",
   "  pnpm build:firefox",
