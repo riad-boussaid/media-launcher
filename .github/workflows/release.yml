@@ -133,7 +133,10 @@ jobs:
         include:
           - os: windows-latest
             platform: win
-          - os: macos-latest
+          # macos-latest is arm64 and can sit queued under capacity pressure;
+          # the Intel image is the reliable x64 runner for cross-building both
+          # DMG architectures.
+          - os: macos-15-intel
             platform: mac
           - os: ubuntu-latest
             platform: linux
