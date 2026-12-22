@@ -22,7 +22,7 @@ export interface RoadmapColumn {
 }
 
 /** ISO date of the last edit. Change it whenever the lists below change. */
-export const roadmapUpdated = "2026-12-02";
+export const roadmapUpdated = "2026-12-22";
 
 export const roadmapColumns: RoadmapColumn[] = [
   {
@@ -31,16 +31,16 @@ export const roadmapColumns: RoadmapColumn[] = [
     summary: "Being worked on right now.",
     items: [
       {
-        title: "1.3.0 release",
+        title: "1.4.0 release",
         tag: "Release",
-        body: "Package the playlist import, per-site playback rules, in-page coverage, and Watch Later work, then submit the extension updates to Chrome, Edge, and Firefox.",
+        body: "Package the tool update checks and channels, PotPlayer support, playback defaults, history retention, SponsorBlock opt-in categories, play next, history backups, and redesigned Downloads and toast UI, then publish the release.",
       },
     ],
   },
   {
     status: "next",
     label: "Next",
-    summary: "Nothing queued yet; the next item moves up once 1.3.0 ships.",
+    summary: "Nothing queued yet; the next item moves up once 1.4.0 ships.",
     items: [],
   },
   {
@@ -52,11 +52,6 @@ export const roadmapColumns: RoadmapColumn[] = [
         title: "Signed desktop builds",
         tag: "Release",
         body: "Code signing would remove the Gatekeeper prompt on macOS and the SmartScreen warning on Windows. Both need paid certificates, so unsigned builds stay the default for now.",
-      },
-      {
-        title: "SponsorBlock category toggles",
-        tag: "Desktop",
-        body: "Choose which segment types are skipped — sponsor, intro, self-promo, and the rest — from Settings instead of editing the mpv script configuration by hand.",
       },
       {
         title: "Offline downloads",

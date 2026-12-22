@@ -39,6 +39,7 @@ import { MediaFilterBar } from "../components/media/MediaFilterBar";
 import { MenuItem } from "../components/media/MenuItem";
 import { ShortBadge } from "../components/ShortBadge";
 import { Thumbnail } from "../components/Thumbnail";
+import { Toast } from "../components/Toast";
 import type { WatchLaterEntry } from "../lib/api";
 import {
   clearWatchLater,
@@ -158,7 +159,7 @@ export default function WatchLater({
   const lastFocusRef = useRef(0);
   const mountedRef = useRef(true);
 
-  const { toast, showToast, hideToast } = useToast();
+  const { toast, showToast, hideToast, pauseToast, resumeToast } = useToast();
 
   const applyList = useCallback((list: WatchLaterEntry[]) => {
     setItems(list.filter((entry) => !pendingIdsRef.current.has(entry.id)));
@@ -1069,12 +1070,6 @@ export default function WatchLater({
     handleRemove(item);
   };
 
-  const handleUndo = () => {
-    const undo = toast?.undo;
-    hideToast();
-    undo?.();
-  };
-
   return (
     <div className="pb-4">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -1822,24 +1817,12 @@ export default function WatchLater({
         </div>
       )}
 
-      {toast && (
-        <div
-          className={`toast ${toast.variant} flex items-center gap-3`}
-          role="status"
-          aria-live="polite"
-        >
-          <span>{toast.msg}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              className="flex-none font-semibold text-accent hover:underline"
-              onClick={handleUndo}
-            >
-              Undo
-            </button>
-          )}
-        </div>
-      )}
+      <Toast
+        toast={toast}
+        onDismiss={hideToast}
+        onPause={pauseToast}
+        onResume={resumeToast}
+      />
     </div>
   );
 }

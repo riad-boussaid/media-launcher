@@ -32,6 +32,7 @@ import { MediaFilterBar } from "../components/media/MediaFilterBar";
 import { MenuItem } from "../components/media/MenuItem";
 import { ShortBadge } from "../components/ShortBadge";
 import { Thumbnail } from "../components/Thumbnail";
+import { Toast } from "../components/Toast";
 import type { HistoryEntry } from "../lib/api";
 import {
   clearHistory,
@@ -121,7 +122,7 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
   const lastFocusRef = useRef(0);
   const mountedRef = useRef(true);
 
-  const { toast, showToast, hideToast } = useToast();
+  const { toast, showToast, hideToast, pauseToast, resumeToast } = useToast();
 
   const load = useCallback(async () => {
     try {
@@ -689,12 +690,6 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
     handleRemove(item);
   };
 
-  const handleUndo = () => {
-    const undo = toast?.undo;
-    hideToast();
-    undo?.();
-  };
-
   return (
     <div className="pb-4">
       <div className="mb-3">
@@ -1203,24 +1198,12 @@ export default function History({ focusSignal = 0 }: { focusSignal?: number }) {
         </>
       )}
 
-      {toast && (
-        <div
-          className={`toast ${toast.variant} flex items-center gap-3`}
-          role="status"
-          aria-live="polite"
-        >
-          <span>{toast.msg}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              className="flex-none font-semibold text-accent hover:underline"
-              onClick={handleUndo}
-            >
-              Undo
-            </button>
-          )}
-        </div>
-      )}
+      <Toast
+        toast={toast}
+        onDismiss={hideToast}
+        onPause={pauseToast}
+        onResume={resumeToast}
+      />
     </div>
   );
 }

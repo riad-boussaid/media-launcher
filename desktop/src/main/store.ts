@@ -52,10 +52,20 @@ function localConfigPath(): string {
   return join(app.getPath("userData"), "config.json");
 }
 
+function normalizeToolChannels(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const channels: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === "string" && entry) channels[key] = entry;
+  }
+  return channels;
+}
+
 function readLocalConfig(): {
   serverUrl: string;
   remoteEnabled: boolean;
   autoUpdateYtDlp: boolean;
+  toolChannels: Record<string, string>;
 } {
   const path = localConfigPath();
   if (existsSync(path)) {
@@ -64,6 +74,7 @@ function readLocalConfig(): {
         serverUrl?: string;
         remoteEnabled?: boolean;
         autoUpdateYtDlp?: boolean;
+        toolChannels?: unknown;
       };
       return {
         serverUrl: normalizeServerUrl(
@@ -75,12 +86,14 @@ function readLocalConfig(): {
         ),
         remoteEnabled: parsed.remoteEnabled === true,
         autoUpdateYtDlp: parsed.autoUpdateYtDlp !== false,
+        toolChannels: normalizeToolChannels(parsed.toolChannels),
       };
     } catch {
       return {
         serverUrl: getEmbeddedServerUrl(),
         remoteEnabled: false,
         autoUpdateYtDlp: true,
+        toolChannels: {},
       };
     }
   }
@@ -88,6 +101,7 @@ function readLocalConfig(): {
     serverUrl: getEmbeddedServerUrl(),
     remoteEnabled: false,
     autoUpdateYtDlp: true,
+    toolChannels: {},
   };
 }
 
@@ -95,6 +109,7 @@ function writeLocalConfig(patch: {
   serverUrl?: string;
   remoteEnabled?: boolean;
   autoUpdateYtDlp?: boolean;
+  toolChannels?: Record<string, string>;
 }): void {
   const current = readLocalConfig();
   writeFileSync(
@@ -113,11 +128,24 @@ function writeLocalConfig(patch: {
           patch.autoUpdateYtDlp !== undefined
             ? patch.autoUpdateYtDlp
             : current.autoUpdateYtDlp,
+        toolChannels:
+          patch.toolChannels !== undefined
+            ? normalizeToolChannels(patch.toolChannels)
+            : current.toolChannels,
       },
       null,
       2,
     ),
   );
+}
+
+export function getSavedToolChannels(): Record<string, string> {
+  return readLocalConfig().toolChannels;
+}
+
+export function setSavedToolChannel(id: string, channel: string): void {
+  const current = readLocalConfig().toolChannels;
+  writeLocalConfig({ toolChannels: { ...current, [id]: channel } });
 }
 
 export function getAutoUpdateYtDlp(): boolean {

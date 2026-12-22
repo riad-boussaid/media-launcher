@@ -14,6 +14,7 @@ import NowPlaying from "../components/NowPlaying";
 import SetupGate from "../components/SetupGate";
 import { ShortBadge } from "../components/ShortBadge";
 import { Thumbnail } from "../components/Thumbnail";
+import { Toast } from "../components/Toast";
 import {
   addWatchLater,
   discardSavedQueue,
@@ -28,6 +29,7 @@ import {
   type SavedQueue,
 } from "../lib/api";
 import { formatTime, hostOf, relativeTime } from "../lib/format";
+import { useToast } from "../lib/useToast";
 
 function isValidUrl(value: string): boolean {
   try {
@@ -57,9 +59,7 @@ function recentProgress(item: HistoryEntry): number {
 
 export default function Play() {
   const [urlInput, setUrlInput] = useState("");
-  const [toast, setToast] = useState<{ msg: string; variant: string } | null>(
-    null,
-  );
+  const { toast, showToast, hideToast, pauseToast, resumeToast } = useToast();
   const [pending, setPending] = useState<"play" | "queue" | "save" | null>(
     null,
   );
@@ -71,11 +71,6 @@ export default function Play() {
     "restore" | "discard" | null
   >(null);
   const [setupReady, setSetupReady] = useState<boolean | null>(null);
-
-  const showToast = (msg: string, variant = "toast-success") => {
-    setToast({ msg, variant });
-    setTimeout(() => setToast(null), 2200);
-  };
 
   const loadPlayer = () => {
     void getPlayerStatus()
@@ -580,7 +575,12 @@ export default function Play() {
           </>
         )}
       </div>
-      {toast && <div className={`toast ${toast.variant}`}>{toast.msg}</div>}
+      <Toast
+        toast={toast}
+        onDismiss={hideToast}
+        onPause={pauseToast}
+        onResume={resumeToast}
+      />
     </div>
   );
 }

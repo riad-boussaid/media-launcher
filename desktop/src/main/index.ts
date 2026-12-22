@@ -17,9 +17,11 @@ import {
   checkUpdate,
   deleteDownload,
   getBinDir,
+  getToolChannels,
   getToolInfo,
   importTool,
   invalidateSystemCache,
+  isToolChannel,
   listDownloads,
   openToolsFolder,
   revealToolPath,
@@ -80,6 +82,7 @@ import {
   seekTo,
   setAutoUpdateYtDlp,
   setRepeatMode,
+  setSavedToolChannel,
   setSettings,
   setSpeed,
   setVolume,
@@ -526,6 +529,17 @@ if (!gotTheLock) {
       setAutoUpdateYtDlp(enabled === true);
       return getAutoUpdateYtDlp();
     });
+    ipcMain.handle("downloads:channels", () => getToolChannels());
+    ipcMain.handle(
+      "downloads:setChannel",
+      (_event, id: string, channel: string) => {
+        if (!isToolChannel(id, channel)) {
+          throw new Error(`Unknown update channel for ${id}: ${channel}`);
+        }
+        setSavedToolChannel(id, channel);
+        return getToolChannels();
+      },
+    );
     ipcMain.handle("downloads:start", async (_event, id) => {
       await startDownload(id);
       return listDownloads();

@@ -109,6 +109,9 @@ const api = {
     getAutoUpdate: () => ipcRenderer.invoke("downloads:autoUpdate"),
     setAutoUpdate: (enabled: boolean) =>
       ipcRenderer.invoke("downloads:setAutoUpdate", enabled),
+    channels: () => ipcRenderer.invoke("downloads:channels"),
+    setChannel: (id: string, channel: string) =>
+      ipcRenderer.invoke("downloads:setChannel", id, channel),
     start: (id: string) => ipcRenderer.invoke("downloads:start", id),
     delete: (id: string) => ipcRenderer.invoke("downloads:delete", id),
     updateCheck: (id: string) =>

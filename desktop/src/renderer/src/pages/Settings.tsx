@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Toast } from "../components/Toast";
 import type {
   AppUpdateInfo,
   DownloadItem,
@@ -28,6 +29,7 @@ import {
   getRemoteSessions,
   getRemoteUrls,
   getSettings,
+  getToolChannels,
   getToolInfo,
   importTool,
   openDataFolder,
@@ -44,8 +46,10 @@ import {
   revokeRemoteSession,
   setAutoUpdateYtDlp,
   setSettings,
+  setToolChannel,
   startDownload,
 } from "../lib/api";
+import { useToast } from "../lib/useToast";
 import { useTheme } from "../theme-provider";
 
 const PLAYERS = [
@@ -77,6 +81,84 @@ const PLAYER_EXE: Record<string, (s: Settings) => string> = {
   custom: (s) => s.customPlayerPath || "mpv",
 };
 
+const UPDATE_CHECK_IDS = ["mpv", "yt-dlp", "ffmpeg", "potplayer"] as const;
+
+const TOOL_NAMES: Record<string, string> = {
+  mpv: "mpv",
+  "yt-dlp": "yt-dlp",
+  ffmpeg: "FFmpeg",
+  potplayer: "PotPlayer",
+};
+
+const CHANNEL_OPTIONS: Record<string, { value: string; label: string }[]> = {
+  "yt-dlp": [
+    { value: "stable", label: "Stable" },
+    { value: "nightly", label: "Nightly" },
+    { value: "master", label: "Master" },
+  ],
+  mpv: [
+    { value: "stable", label: "Stable" },
+    { value: "nightly", label: "Nightly" },
+  ],
+  ffmpeg: [
+    { value: "stable", label: "Stable" },
+    { value: "nightly", label: "Nightly" },
+  ],
+  potplayer: [
+    { value: "stable", label: "Stable" },
+    { value: "beta", label: "Beta" },
+  ],
+};
+
+function channelLabel(id: string, value: string): string {
+  return (
+    CHANNEL_OPTIONS[id]?.find((option) => option.value === value)?.label ??
+    value
+  );
+}
+
+function ChannelSelect({
+  id,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (channel: string) => void;
+}): JSX.Element | null {
+  const options = CHANNEL_OPTIONS[id];
+  if (!options) return null;
+  return (
+    <label className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+      <span className="text-[10px] font-medium uppercase tracking-[0.05em]">
+        Channel
+      </span>
+      <select
+        className="mini-select"
+        value={value}
+        disabled={disabled}
+        aria-label={`${TOOL_NAMES[id] ?? id} update channel`}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function hasUpdateCheck(id: string): boolean {
+  return (UPDATE_CHECK_IDS as readonly string[]).includes(id);
+}
+
+const GROUP_LABEL =
+  "mt-4 mb-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted";
+
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
 const SETTINGS_SECTIONS = [
@@ -106,6 +188,113 @@ function formatBytes(bytes: number | null): string {
 function versionLabel(id: string, version: string | null): string {
   if (!version) return "";
   return id === "yt-dlp" ? `v${version}` : version;
+}
+
+function RefreshIcon({
+  className = "h-3.5 w-3.5",
+}: {
+  className?: string;
+}): JSX.Element {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <polyline points="21 3 21 9 15 9" />
+    </svg>
+  );
+}
+
+function CheckIcon(): JSX.Element {
+  return (
+    <svg
+      className="h-3 w-3"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function FolderIcon(): JSX.Element {
+  return (
+    <svg
+      className="h-3.5 w-3.5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
+  );
+}
+
+function ToolGlyph({ id }: { id: string }): JSX.Element {
+  let glyph: ReactNode;
+  if (id === "mpv") {
+    glyph = (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M10 8.5l6 3.5-6 3.5z" />
+      </>
+    );
+  } else if (id === "yt-dlp") {
+    glyph = (
+      <>
+        <path d="M12 4v11" />
+        <path d="M8 11l4 4 4-4" />
+        <path d="M5 20h14" />
+      </>
+    );
+  } else if (id === "ffmpeg") {
+    glyph = <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4" />;
+  } else if (id === "sponsorblock") {
+    glyph = (
+      <>
+        <path d="M5 6l6 6-6 6z" />
+        <path d="M13 6l6 6-6 6z" />
+      </>
+    );
+  } else {
+    glyph = (
+      <>
+        <rect x="3" y="4" width="18" height="13" rx="2" />
+        <path d="M10 8l4 2.5-4 2.5z" />
+        <path d="M8 21h8" />
+      </>
+    );
+  }
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {glyph}
+    </svg>
+  );
 }
 
 function Section({
@@ -213,9 +402,6 @@ function SettingsSkeleton() {
 export default function SettingsPage() {
   const [settings, setLocal] = useState<Settings | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [toast, setToast] = useState<{ msg: string; variant: string } | null>(
-    null,
-  );
   const [playerStatus, setPlayerStatus] = useState<
     "unknown" | "ok" | "missing"
   >("unknown");
@@ -233,7 +419,11 @@ export default function SettingsPage() {
   const [showToken, setShowToken] = useState(false);
   const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
-  const [updateCheck, setUpdateCheck] = useState<UpdateCheck | null>(null);
+  const [updateChecks, setUpdateChecks] = useState<
+    Record<string, UpdateCheck | undefined>
+  >({});
+  const [checkingIds, setCheckingIds] = useState<Record<string, boolean>>({});
+  const [toolChannels, setToolChannels] = useState<Record<string, string>>({});
   const [remoteUrls, setRemoteUrls] = useState<RemoteUrls | null>(null);
   const [qrLan, setQrLan] = useState<string | null>(null);
   const [qrTailscale, setQrTailscale] = useState<string | null>(null);
@@ -248,15 +438,12 @@ export default function SettingsPage() {
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [settingsError, setSettingsError] = useState(false);
   const { theme, setTheme } = useTheme();
+  const { toast, showToast, hideToast, pauseToast, resumeToast } =
+    useToast("toast-error");
 
   const loadedRef = useRef(false);
   const settingsRef = useRef<Settings | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const showToast = useCallback((msg: string, variant = "toast-error") => {
-    setToast({ msg, variant });
-    setTimeout(() => setToast(null), 2200);
-  }, []);
 
   const loadRemoteUrls = useCallback(
     async (fresh = false, isCancelled?: () => boolean): Promise<RemoteUrls> => {
@@ -356,15 +543,68 @@ export default function SettingsPage() {
     }
   }, []);
 
+  const refreshUpdateCheck = useCallback(async (id: string) => {
+    try {
+      const result = await checkUpdate(id);
+      setUpdateChecks((prev) => ({ ...prev, [result.id]: result }));
+      return result;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const refreshUpdateChecks = useCallback(
+    async (ids: readonly string[] = UPDATE_CHECK_IDS) => {
+      const results = await Promise.all(
+        ids.map((id) => refreshUpdateCheck(id)),
+      );
+      return results.filter((result): result is UpdateCheck => result !== null);
+    },
+    [refreshUpdateCheck],
+  );
+
+  const handleCheckToolUpdate = useCallback(
+    async (id: string) => {
+      setCheckingIds((prev) => ({ ...prev, [id]: true }));
+      try {
+        const result = await refreshUpdateCheck(id);
+        const name = TOOL_NAMES[id] ?? id;
+        if (!result) {
+          showToast(`Could not check ${name} for updates`);
+          return;
+        }
+        if (result.source === null) {
+          showToast(`No ${name} installation found`);
+          return;
+        }
+        if (!result.latestVersion) {
+          showToast(`Could not check ${name} for updates`);
+          return;
+        }
+        if (result.updateAvailable) {
+          showToast(`Update available: ${name}`, "toast-success");
+        } else if (result.installedVersion) {
+          showToast(`${name} is up to date`, "toast-success");
+        } else {
+          showToast(`Could not check ${name} for updates`);
+        }
+      } finally {
+        setCheckingIds((prev) => ({ ...prev, [id]: false }));
+      }
+    },
+    [refreshUpdateCheck, showToast],
+  );
+
   useEffect(() => {
     loadSettings();
     void refreshToolInfo();
     void getAutoUpdateYtDlp()
       .then(setAutoUpdateState)
       .catch(() => {});
-    void checkUpdate("yt-dlp")
-      .then(setUpdateCheck)
+    void getToolChannels()
+      .then(setToolChannels)
       .catch(() => {});
+    void refreshUpdateChecks();
     void getAppUpdateState()
       .then((info) => {
         setAppUpdate(info);
@@ -384,7 +624,7 @@ export default function SettingsPage() {
         }
       }
     };
-  }, [loadSettings, refreshToolInfo]);
+  }, [loadSettings, refreshToolInfo, refreshUpdateChecks]);
 
   const refreshDownloads = useCallback(async () => {
     setDownloads(await getDownloads());
@@ -566,17 +806,22 @@ export default function SettingsPage() {
   };
 
   const handleDownload = async (id: string) => {
+    // startDownload resolves only when the download finishes, so poll while it
+    // runs to show the progress bar and Cancel button.
+    const poll = setInterval(() => void refreshDownloads(), 500);
+    const kick = setTimeout(() => void refreshDownloads(), 100);
     try {
       setDownloads(await startDownload(id));
       void refreshToolInfo();
       // Refresh the update badge (a fresh install may close the gap).
-      void checkUpdate("yt-dlp")
-        .then(setUpdateCheck)
-        .catch(() => {});
+      void refreshUpdateCheck(id);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       showToast(`Download failed: ${message}`);
       void refreshDownloads();
+    } finally {
+      clearInterval(poll);
+      clearTimeout(kick);
     }
   };
 
@@ -600,6 +845,7 @@ export default function SettingsPage() {
       setConfirmDelete(null);
       void refreshDownloads();
       void refreshToolInfo();
+      void refreshUpdateCheck(id);
     } catch (err: unknown) {
       showToast(
         `Could not remove tool: ${
@@ -680,16 +926,24 @@ export default function SettingsPage() {
   const handleCheckUpdates = async () => {
     setCheckingDownloads(true);
     try {
-      const result = await checkUpdate("yt-dlp");
-      setUpdateCheck(result);
-      showToast(
-        !result.installedVersion
-          ? "No portable yt-dlp to update — system copies are managed externally"
-          : result.updateAvailable
-            ? `yt-dlp update available: ${result.installedVersion} → ${result.latestVersion}`
-            : "yt-dlp is up to date",
-        "toast-success",
-      );
+      const results = await refreshUpdateChecks();
+      const updatable = results.filter((result) => result.updateAvailable);
+      const found = results.filter((result) => result.source !== null);
+      const failed = found.filter((result) => !result.latestVersion);
+      if (updatable.length > 0) {
+        showToast(
+          `Update available: ${updatable
+            .map((result) => TOOL_NAMES[result.id] ?? result.id)
+            .join(", ")}`,
+          "toast-success",
+        );
+      } else if (failed.length > 0) {
+        showToast("Could not check for updates");
+      } else if (found.some((result) => result.installedVersion)) {
+        showToast("Installed tools are up to date", "toast-success");
+      } else {
+        showToast("No mpv, yt-dlp, or FFmpeg installation found");
+      }
     } catch {
       showToast("Could not check for updates");
     } finally {
@@ -697,12 +951,50 @@ export default function SettingsPage() {
     }
   };
 
-  const handleUpdateAll = async () => {
-    if (updateCheck?.updateAvailable) {
-      await handleDownload("yt-dlp");
+  const handleApplyUpdate = async (id: string) => {
+    const item = downloads.find((d) => d.id === id);
+    if (item && !item.canDownload) {
+      // Installers the app cannot run silently (PotPlayer) open their official
+      // download in the browser instead.
+      if (item.url) await openExternal(item.url);
       return;
     }
-    await handleCheckUpdates();
+    await handleDownload(id);
+  };
+
+  const handleUpdateAll = async () => {
+    const pending = UPDATE_CHECK_IDS.filter(
+      (id) => updateChecks[id]?.updateAvailable,
+    );
+    if (pending.length === 0) {
+      await handleCheckUpdates();
+      return;
+    }
+    for (const id of pending) {
+      await handleApplyUpdate(id);
+    }
+  };
+
+  const handleChannelChange = async (id: string, channel: string) => {
+    const name = TOOL_NAMES[id] ?? id;
+    const label = channelLabel(id, channel);
+    try {
+      setToolChannels(await setToolChannel(id, channel));
+      void refreshDownloads();
+      const result = await refreshUpdateCheck(id);
+      showToast(
+        result?.updateAvailable
+          ? `${name} update available on the ${label} channel`
+          : `${name} channel set to ${label}`,
+        "toast-success",
+      );
+    } catch (err: unknown) {
+      showToast(
+        `Could not change channel: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   };
 
   const handleAutoUpdate = async (enabled: boolean) => {
@@ -784,9 +1076,14 @@ export default function SettingsPage() {
     .filter((info) => info.source === "portable")
     .reduce((sum, info) => sum + (info.sizeBytes ?? 0), 0);
   const portableSize = formatBytes(portableBytes);
+  const updatableIds = UPDATE_CHECK_IDS.filter(
+    (id) => updateChecks[id]?.updateAvailable,
+  );
 
   const renderDownload = (d: DownloadItem) => {
     const info = infoById.get(d.id);
+    const check = updateChecks[d.id];
+    const rowChecking = checkingIds[d.id] === true;
     const version = versionLabel(d.id, info?.version ?? null);
     const source =
       info?.source === "portable"
@@ -803,201 +1100,309 @@ export default function SettingsPage() {
         (d.id === "potplayer" && settings?.player === "potplayer") ||
         d.id === "yt-dlp" ||
         d.id === "ffmpeg");
-    const hasUpdate = d.id === "yt-dlp" && updateCheck?.updateAvailable;
     const toolPath = info?.path ?? null;
     const verifiedAt = info?.verifiedAt ?? null;
     const imported = info?.imported ?? false;
-    return (
-      <div
-        key={d.id}
-        className="flex justify-between items-center bg-surface border border-border rounded-lg p-3 mb-2 last:mb-0 gap-3"
-      >
-        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <strong className="text-[13px]">{d.name}</strong>
-            {version && (
-              <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-text-dim">
-                {version}
-              </span>
-            )}
-            {source && (
-              <span className="text-[10px] uppercase tracking-[0.05em] text-muted">
-                {source}
-              </span>
-            )}
-            {verifiedAt && (
-              <span
-                className="text-[10px] font-medium text-success"
-                title={`Checksum verified ${new Date(
-                  verifiedAt,
-                ).toLocaleDateString()}`}
-              >
-                Verified
-              </span>
-            )}
-            {imported && (
-              <span className="text-[10px] text-muted">Imported</span>
-            )}
-            {inUse && (
-              <span className="text-[10px] font-medium text-accent">
-                In use
-              </span>
-            )}
-          </div>
-          <span className="text-[12px] text-muted leading-snug">
-            {d.description}
-          </span>
-          <span className="text-[11px] text-muted/80">
-            {size}
-            {!d.platform && !isReady(d) ? " · install separately" : ""}
-          </span>
-          {hasUpdate && (
-            <span className="text-[11px] text-warning mt-0.5">
-              Update available: v{updateCheck?.installedVersion} → v
-              {updateCheck?.latestVersion}
-            </span>
-          )}
-          {d.status === "downloading" && (
-            <div className="flex items-center gap-2 mt-1">
-              <div
-                className="progress-track flex-1"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={
-                  d.progress !== null && d.progress >= 0
-                    ? Math.round(d.progress * 100)
-                    : undefined
-                }
-                aria-valuetext={
-                  d.progress !== null && d.progress >= 0
-                    ? `${Math.round(d.progress * 100)}%`
-                    : "Downloading"
-                }
-              >
-                <div
-                  className={`progress-fill ${
-                    d.progress === null || d.progress < 0 ? "indeterminate" : ""
-                  }`}
-                  style={
-                    d.progress !== null && d.progress >= 0
-                      ? { width: `${Math.round(d.progress * 100)}%` }
-                      : undefined
-                  }
-                />
-              </div>
-              <span className="text-[11px] text-accent whitespace-nowrap">
-                {d.progress !== null && d.progress >= 0
-                  ? `${Math.round(d.progress * 100)}%`
-                  : "…"}
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {toolPath && (
+    const platformSupported = d.platform !== null;
+    const canCheck =
+      hasUpdateCheck(d.id) &&
+      platformSupported &&
+      isReady(d) &&
+      d.status !== "downloading";
+    const channelValue = toolChannels[d.id];
+    const showChannel = Boolean(
+      CHANNEL_OPTIONS[d.id] && channelValue && platformSupported,
+    );
+    const progressPercent =
+      d.progress !== null && d.progress >= 0
+        ? Math.round(d.progress * 100)
+        : null;
+
+    let action: ReactNode;
+    if (d.status === "downloading") {
+      action = (
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          onClick={() => void handleCancel(d.id)}
+        >
+          Cancel
+        </button>
+      );
+    } else if (d.systemAvailable && !d.installed) {
+      action = (
+        <span className="whitespace-nowrap rounded-full bg-success/10 px-2 py-0.5 text-[10.5px] font-medium text-success">
+          On system
+        </span>
+      );
+    } else if (d.canDownload) {
+      if (!d.installed) {
+        action = (
+          <button
+            type="button"
+            className="btn-primary btn-sm"
+            onClick={() => void handleDownload(d.id)}
+          >
+            {d.status === "error" ? "Retry" : "Download"}
+          </button>
+        );
+      } else if (confirmDelete === d.id) {
+        action = (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              className="flex h-6 w-6 items-center justify-center rounded border-none bg-transparent text-muted cursor-pointer transition-colors hover:bg-elevated hover:text-text"
-              title="Show in folder"
-              aria-label={`Show ${d.name} in folder`}
-              onClick={() => void handleReveal(toolPath)}
+              className="text-[11px] font-medium text-danger cursor-pointer hover:underline"
+              onClick={() => void handleDelete(d.id)}
             >
-              <svg
-                viewBox="0 0 24 24"
-                width="13"
-                height="13"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              </svg>
+              Remove
             </button>
-          )}
-          {d.status === "downloading" ? (
             <button
               type="button"
-              className="btn-ghost btn-sm"
-              onClick={() => void handleCancel(d.id)}
+              className="text-[11px] text-muted cursor-pointer hover:text-text"
+              onClick={() => setConfirmDelete(null)}
             >
               Cancel
             </button>
-          ) : d.systemAvailable && !d.installed ? (
-            <span className="text-[12px] text-success whitespace-nowrap">
-              On system
-            </span>
-          ) : d.canDownload ? (
-            !d.installed ? (
-              <button
-                type="button"
-                className="btn-primary btn-sm"
-                onClick={() => void handleDownload(d.id)}
-              >
-                {d.status === "error" ? "Retry" : "Download"}
-              </button>
-            ) : confirmDelete === d.id ? (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="text-[11px] font-medium text-danger cursor-pointer hover:underline"
-                  onClick={() => void handleDelete(d.id)}
-                >
-                  Remove
-                </button>
-                <button
-                  type="button"
-                  className="text-[11px] text-muted cursor-pointer hover:text-text"
-                  onClick={() => setConfirmDelete(null)}
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                {hasUpdate && (
+          </div>
+        );
+      } else {
+        action = (
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            onClick={() => setConfirmDelete(d.id)}
+          >
+            Remove
+          </button>
+        );
+      }
+    } else if (d.url) {
+      action = (
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          onClick={() => {
+            if (d.url) void openExternal(d.url);
+          }}
+        >
+          {d.id === "potplayer" ? "Download" : "Website"}
+        </button>
+      );
+    } else if (d.installed) {
+      action = (
+        <span className="whitespace-nowrap text-[11.5px] text-success">
+          Installed
+        </span>
+      );
+    } else {
+      action = (
+        <span className="whitespace-nowrap text-[11px] text-muted">
+          Install separately
+        </span>
+      );
+    }
+
+    return (
+      <div
+        key={d.id}
+        className={`mb-2 rounded-xl border bg-surface p-3 transition-colors last:mb-0 ${
+          check?.updateAvailable ? "border-warning/35" : "border-border"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-elevated text-accent">
+            <ToolGlyph id={d.id} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <strong className="text-[13px] font-semibold text-text">
+                {d.name}
+              </strong>
+              {version && (
+                <span className="rounded-md bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-text-dim">
+                  {version}
+                </span>
+              )}
+              {inUse && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.05em] text-accent">
+                  <span
+                    className="h-1 w-1 rounded-full bg-accent"
+                    aria-hidden="true"
+                  />
+                  In use
+                </span>
+              )}
+              {imported && (
+                <span className="rounded-full bg-elevated px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.05em] text-muted">
+                  Imported
+                </span>
+              )}
+            </div>
+            <p className="mt-1 mb-0 text-[12px] leading-snug text-muted">
+              {d.description}
+            </p>
+            {(source || size || showChannel || verifiedAt || canCheck) && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted/85">
+                {source && (
+                  <span className="text-[10px] font-medium uppercase tracking-[0.05em] text-muted">
+                    {source}
+                  </span>
+                )}
+                {source && (size || showChannel || verifiedAt || canCheck) && (
+                  <span className="text-muted/40" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                {size && <span>{size}</span>}
+                {size && (showChannel || verifiedAt || canCheck) && (
+                  <span className="text-muted/40" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                {showChannel && (
+                  <ChannelSelect
+                    id={d.id}
+                    value={channelValue ?? ""}
+                    disabled={d.status === "downloading"}
+                    onChange={(channel) =>
+                      void handleChannelChange(d.id, channel)
+                    }
+                  />
+                )}
+                {showChannel && (verifiedAt || canCheck) && (
+                  <span className="text-muted/40" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                {verifiedAt && (
+                  <span
+                    className="inline-flex items-center gap-1 text-success"
+                    title={`Checksum verified ${new Date(
+                      verifiedAt,
+                    ).toLocaleDateString()}`}
+                  >
+                    <CheckIcon />
+                    Verified
+                  </span>
+                )}
+                {verifiedAt && canCheck && (
+                  <span className="text-muted/40" aria-hidden="true">
+                    ·
+                  </span>
+                )}
+                {canCheck && (
                   <button
                     type="button"
-                    className="btn-primary btn-sm"
-                    onClick={() => void handleDownload(d.id)}
+                    className="inline-flex items-center gap-1 p-0 text-[11px] text-muted cursor-pointer transition-colors hover:text-accent disabled:cursor-default disabled:opacity-60"
+                    disabled={rowChecking}
+                    onClick={() => void handleCheckToolUpdate(d.id)}
                   >
-                    Update
+                    {rowChecking ? (
+                      <span className="spinner h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <RefreshIcon className="h-3 w-3" />
+                    )}
+                    {rowChecking ? "Checking…" : "Check update"}
                   </button>
                 )}
+                {canCheck &&
+                  check?.installedVersion &&
+                  check.latestVersion &&
+                  !check.updateAvailable && (
+                    <>
+                      <span className="text-muted/40" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-success">Up to date</span>
+                    </>
+                  )}
+              </div>
+            )}
+            {check?.updateAvailable && d.status !== "downloading" && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/5 px-2.5 py-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] leading-snug text-warning">
+                    Update available:{" "}
+                    {versionLabel(d.id, check.installedVersion)} →{" "}
+                    {versionLabel(d.id, check.latestVersion)}
+                  </div>
+                  {check.source === "system" && (
+                    <div className="mt-0.5 text-[10.5px] leading-snug text-muted">
+                      {d.canDownload
+                        ? "System install — download a portable copy to update from the app."
+                        : "System install — open the official installer to update."}
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
-                  className="btn-ghost btn-sm"
-                  onClick={() => setConfirmDelete(d.id)}
+                  className="btn-primary btn-sm flex-none"
+                  onClick={() => void handleApplyUpdate(d.id)}
                 >
-                  Remove
+                  {!d.canDownload
+                    ? "Download installer"
+                    : check.source === "system"
+                      ? "Download portable"
+                      : "Update"}
                 </button>
               </div>
-            )
-          ) : d.url ? (
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={() => {
-                if (d.url) void openExternal(d.url);
-              }}
-            >
-              Website
-            </button>
-          ) : d.installed ? (
-            <span className="text-[12px] text-success whitespace-nowrap">
-              Installed
-            </span>
-          ) : (
-            <span className="text-xs text-muted">Install separately</span>
-          )}
-          {d.status === "error" && d.error && (
-            <span className="text-[12px] text-danger" title={d.error}>
-              Error
-            </span>
-          )}
+            )}
+            {d.status === "downloading" && (
+              <div className="mt-2">
+                <div className="mb-1 flex items-center justify-between text-[10.5px] text-accent">
+                  <span className="font-medium">Downloading…</span>
+                  <span className="tabular-nums">
+                    {progressPercent !== null ? `${progressPercent}%` : "…"}
+                  </span>
+                </div>
+                <div
+                  className="progress-track"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progressPercent ?? undefined}
+                  aria-valuetext={
+                    progressPercent !== null
+                      ? `${progressPercent}%`
+                      : "Downloading"
+                  }
+                >
+                  <div
+                    className={`progress-fill ${
+                      progressPercent === null ? "indeterminate" : ""
+                    }`}
+                    style={
+                      progressPercent !== null
+                        ? { width: `${progressPercent}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+            )}
+            {d.status === "error" && d.error && (
+              <p
+                className="mt-2 mb-0 break-words text-[11px] leading-snug text-danger"
+                title={d.error}
+              >
+                {d.error}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-none items-center gap-1 self-start">
+            {toolPath && (
+              <button
+                type="button"
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-transparent text-muted cursor-pointer transition-colors hover:bg-elevated hover:text-text"
+                title="Show in folder"
+                aria-label={`Show ${d.name} in folder`}
+                onClick={() => void handleReveal(toolPath)}
+              >
+                <FolderIcon />
+              </button>
+            )}
+            {action}
+          </div>
         </div>
       </div>
     );
@@ -1648,79 +2053,96 @@ export default function SettingsPage() {
         description="Portable tools and scripts with no admin rights required."
         icon={<DownloadSectionIcon />}
       >
-        <p className="text-[12px] text-muted -mt-1 mb-3 leading-snug">
-          Saved to the app's data directory. Downloaded copies are used
-          automatically over system-installed ones.
-          {portableSize ? ` Portable tools use ${portableSize}.` : ""}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <p className="m-0 text-[12px] leading-snug text-muted">
+            Saved in the app's data folder and used ahead of system installs.
+          </p>
+          {portableSize && (
+            <span className="flex-none whitespace-nowrap rounded-full border border-border bg-surface px-2 py-0.5 text-[10.5px] font-medium text-muted">
+              {portableSize} portable
+            </span>
+          )}
+        </div>
 
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <span className="whitespace-nowrap text-[11px] font-semibold text-text-dim">
-            Playback engine
-          </span>
-          <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            disabled={checkingDownloads}
+            onClick={() => void handleCheckUpdates()}
+          >
+            {checkingDownloads ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <RefreshIcon />
+            )}
+            {checkingDownloads ? "Checking…" : "Check updates"}
+          </button>
+          <div className="ml-auto flex items-center gap-3">
             <button
               type="button"
-              className="p-0 text-[11px] text-muted cursor-pointer transition-colors hover:text-text"
+              className="p-0 text-[11px] font-medium text-text-dim cursor-pointer transition-colors hover:text-text"
               onClick={() => void handleImport()}
             >
               Import binary
             </button>
             <button
               type="button"
-              className="p-0 text-[11px] text-muted cursor-pointer transition-colors hover:text-text"
+              className="p-0 text-[11px] font-medium text-text-dim cursor-pointer transition-colors hover:text-text"
               onClick={() => void handleOpenFolder()}
             >
               Open folder
             </button>
-            {updateCheck?.updateAvailable && (
-              <span className="text-[10.5px] font-medium text-warning">
-                yt-dlp update
-              </span>
-            )}
-            <button
-              type="button"
-              className="p-0 text-[11px] text-muted cursor-pointer transition-colors hover:text-text disabled:opacity-50"
-              disabled={checkingDownloads}
-              onClick={() => void handleCheckUpdates()}
-            >
-              {checkingDownloads ? "Checking…" : "Check updates"}
-            </button>
-            {updateCheck?.updateAvailable && (
-              <button
-                type="button"
-                className="p-0 text-[11px] font-medium text-accent cursor-pointer transition-colors hover:text-accent-hover"
-                onClick={() => void handleUpdateAll()}
-              >
-                Update all
-              </button>
-            )}
           </div>
         </div>
 
+        {updatableIds.length > 0 && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
+            <span className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-warning">
+              <span
+                className="h-1.5 w-1.5 flex-none rounded-full bg-warning"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {updatableIds.length === 1
+                  ? `${TOOL_NAMES[updatableIds[0] ?? ""] ?? updatableIds[0]} update available`
+                  : `${updatableIds.length} updates available`}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="btn-primary btn-sm flex-none"
+              onClick={() => void handleUpdateAll()}
+            >
+              Update all
+            </button>
+          </div>
+        )}
+
+        <div className={GROUP_LABEL}>Playback engine</div>
         {visibleEngine.map(renderDownload)}
 
         {installCommand && (
-          <div className="mt-2 rounded-lg border border-border bg-surface p-2.5">
+          <div className="mt-2 rounded-xl border border-border bg-surface p-3">
             <div className="text-[11px] font-semibold text-text-dim">
               {platform === "darwin"
                 ? "Install with Homebrew"
                 : "Install with your package manager"}
             </div>
-            <div className="mt-1 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-base/50 px-2.5 py-1.5">
               <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-[11.5px] text-text-dim">
                 {installCommand}
               </code>
               <button
                 type="button"
-                className="shrink-0 rounded border border-border px-2 py-1 text-[10.5px] text-muted transition-colors hover:border-border-strong hover:text-text"
+                className="shrink-0 rounded-md border border-border px-2 py-1 text-[10.5px] text-muted transition-colors hover:border-border-strong hover:text-text"
                 onClick={() => void copyInstallCommand(installCommand)}
               >
                 {copiedCommand ? "Copied" : "Copy"}
               </button>
             </div>
             {platform === "linux" && (
-              <p className="mt-1 mb-0 text-[10.5px] leading-snug text-muted">
+              <p className="mt-1.5 mb-0 text-[10.5px] leading-snug text-muted">
                 Debian/Ubuntu example — use your distribution's package manager.
               </p>
             )}
@@ -1736,26 +2158,22 @@ export default function SettingsPage() {
 
         {extras.length > 0 && (
           <>
-            <div className="mt-4 mb-2 text-[11px] font-semibold text-text-dim">
-              Extras
-            </div>
+            <div className={GROUP_LABEL}>Extras</div>
             {extras.map(renderDownload)}
           </>
         )}
 
         {otherPlayers.length > 0 && (
           <>
-            <div className="mt-4 mb-2 text-[11px] font-semibold text-text-dim">
-              Other players
-            </div>
+            <div className={GROUP_LABEL}>Other players</div>
             {otherPlayers.map(renderDownload)}
           </>
         )}
 
-        <div className="mt-3 border-t border-border pt-2">
+        <div className="mt-4 border-t border-border pt-2">
           <ToggleRow
             label="Keep yt-dlp updated automatically"
-            description="Checks at startup and updates the app's portable yt-dlp copy. System installs and manually imported copies are left alone."
+            description="Checks at startup and updates the app's portable yt-dlp copy from the selected channel. System installs and manually imported copies are left alone."
             checked={autoUpdateYtDlp}
             onChange={(checked) => void handleAutoUpdate(checked)}
           />
@@ -1765,9 +2183,10 @@ export default function SettingsPage() {
             </span>
             <button
               type="button"
-              className="p-0 text-[11px] text-muted cursor-pointer transition-colors hover:text-text"
+              className="inline-flex items-center gap-1 p-0 text-[11px] text-muted cursor-pointer transition-colors hover:text-text"
               onClick={() => void handleRecheck()}
             >
+              <RefreshIcon className="h-3 w-3" />
               Recheck tools
             </button>
           </div>
@@ -2050,7 +2469,12 @@ export default function SettingsPage() {
         </Field>
       </Section>
 
-      {toast && <div className={`toast ${toast.variant}`}>{toast.msg}</div>}
+      <Toast
+        toast={toast}
+        onDismiss={hideToast}
+        onPause={pauseToast}
+        onResume={resumeToast}
+      />
     </div>
   );
 }

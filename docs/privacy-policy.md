@@ -1,6 +1,6 @@
 # Media Launcher Privacy Policy
 
-**Effective date:** 2026-11-20
+**Effective date:** 2026-12-22
 
 Media Launcher is an open-source browser extension and desktop app that sends
 videos from your browser to a media player (mpv) running on your own computer.
@@ -134,11 +134,15 @@ directory:
   server requests owner-only permissions where the operating system supports
   them.
 - **Logs** — server output, which can include the player command line and the
-  URL being played.
-- **Downloads** — tools you explicitly download through the app (for example
-  yt-dlp) and any SponsorBlock script you install.
-- **Watch Later exports** — JSON files you explicitly save, containing saved
-  URLs, titles, thumbnails, flags, custom order, and playback progress.
+  URL being played. The current log is rotated to `server.log.1` at startup
+  when it grows past 5 MB.
+- **Downloads and tool settings** — tools you explicitly download through the
+  app (mpv, yt-dlp, FFmpeg, SponsorBlock), local metadata recording each
+  downloaded copy's version, update channel, and checksum-verification time,
+  and your selected update channels and automatic-update preference.
+- **Watch Later and History exports** — JSON files you explicitly save,
+  containing saved URLs, titles, thumbnails, flags, custom order, and playback
+  progress.
 
 The desktop app does not include analytics, telemetry, crash reporting, or
 advertising SDKs.
@@ -152,8 +156,11 @@ control playback.
 When you play a video, the server runs mpv and/or yt-dlp, which contact the
 video site and its media CDNs to stream the video and fetch metadata. If you
 install SponsorBlock, its mpv script contacts the SponsorBlock API to look up
-sponsor segments. Downloads of yt-dlp or other tools come from their upstream
-GitHub releases. These requests are governed by those services' policies.
+sponsor segments. Tool downloads and update checks contact the upstream release
+services for yt-dlp, mpv, and FFmpeg on GitHub, and the PotPlayer version page
+and installer on Kakao's daumcdn.net CDN; the selected release channel decides
+which upstream build is queried. These requests are governed by those services'
+policies.
 
 ## Remote control
 
@@ -188,7 +195,8 @@ Remote control is intended for a trusted LAN or Tailscale network.
   delete them through the browser's sync settings.
 - **Desktop history:** clear it in the app, or delete the server data directory
   (shown in the app's settings/log paths) after quitting the app.
-- **Logs:** delete `server.log` from the app's logs directory.
+- **Logs:** delete `server.log` and `server.log.1` from the app's logs
+  directory.
 - **Remote devices:** revoke individual sessions or all sessions from the
   desktop app. Restarting the server invalidates outstanding pairing codes.
 - **Downloads:** delete downloaded tools from the app's Downloads section.

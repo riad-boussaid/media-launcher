@@ -6,6 +6,76 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
+### Added
+
+- Settings → Tools now checks mpv, yt-dlp, FFmpeg, and PotPlayer for updates,
+  including system-installed copies. Every row has its own Check update action
+  and shows "Up to date" when current; available updates offer Update (or
+  "Download portable" / "Download installer" for system copies, leaving the
+  system install untouched), "Update all" applies every pending update, and
+  "Check updates" reports on all tools at once.
+- Tools can pick a release channel from their row: yt-dlp Stable / Nightly /
+  Master, mpv Stable (official releases) / Nightly (winbuild), FFmpeg Stable
+  (newest stable branch) / Nightly (master), and PotPlayer Stable / Beta.
+  Downloads, update checks, and automatic yt-dlp updates follow the selected
+  channel, and switching a channel re-checks the tool immediately.
+- PotPlayer system installs report their version and update status. Stable
+  builds come from the official update history and Beta builds from the dev
+  installer, with a Download installer action for the selected channel.
+- Portable downloads record their release or build version and channel for
+  update checks; official mpv stable builds verify the GitHub asset SHA-256
+  digest, and FFmpeg stable builds verify the matching branch archive.
+- Desktop playback defaults: volume, speed, and subtitle language are saved in
+  Settings → Playback and passed to every mpv launch; explicit extra arguments
+  still take priority.
+- History retention is configurable. The newest 200 entries are kept by
+  default, Settings → Advanced can choose 100, 200, 500, or 1000, and older
+  rows are pruned on startup, on new or imported entries, and immediately when
+  the setting changes.
+- SponsorBlock category selection: Settings → Playback can choose which
+  segment types are skipped. The script's own configuration stays the default;
+  enabling the override passes the selected categories to mpv, and an empty
+  list disables the script.
+- "Play next" queue actions in History and Watch Later insert a video right
+  after the current track, backed by the new `POST /player/queue/play-next`
+  route.
+- History can be exported to and imported from JSON in the History page menu,
+  using the existing restore route.
+- Settings → Advanced adds **Open data folder** next to **Open logs folder**;
+  the server rotates `server.log` to `server.log.1` at startup when it exceeds
+  5 MB.
+
+### Changed
+
+- The Downloads section in Settings was redesigned with per-tool icons, sharper
+  status badges, a Channel picker, clearer metadata, an update banner, visible
+  progress for manually started downloads, and inline error messages. Tool
+  descriptions were shortened.
+- Toasts were redesigned across the app: compact cards centered over the
+  content area with variant icons, a dismiss button, an auto-dismiss progress
+  line that pauses on hover or focus, safer timers when messages arrive in
+  quick succession, and an inline Undo button for reversible actions.
+- SponsorBlock category checkboxes stay dimmed with an install hint until the
+  Lua script is installed.
+- The browser extensions share their popup, options, and sidebar UI from
+  `extensions/shared` instead of keeping duplicate copies.
+
+### Fixed
+
+- mpv downloads failed because the current mpv-winbuild release names its asset
+  with `-git-` and unpacks `mpv.exe` at the archive root; the resolver now
+  matches that layout.
+
+### Security
+
+- The thumbnail proxy validates every redirect hop and resolves hostnames
+  before fetching, rejecting loopback, private, link-local, and trailing-dot
+  targets, and serves proxied images with `X-Content-Type-Options: nosniff`.
+- Remote pairing rate-limit counters and live-refresh timestamps are pruned so
+  long-running servers keep those in-memory maps bounded.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added
@@ -352,7 +422,8 @@ First public release.
 - The remote page uses a nonce-based Content Security Policy.
 - QR pairing uses single-use random codes with a five-minute TTL.
 
-[Unreleased]: https://github.com/riad-boussaid/media-launcher/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/riad-boussaid/media-launcher/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.4.0
 [1.3.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.3.0
 [1.2.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.2.0
 [1.1.0]: https://github.com/riad-boussaid/media-launcher/releases/tag/v1.1.0

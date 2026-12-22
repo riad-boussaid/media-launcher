@@ -17,10 +17,11 @@ Send videos from your browser to an external media player (mpv) with one click.
   instead of a bare hostname.
 - **Queue management**: drag to reorder, shuffle, and choose repeat-one/repeat-all
   from the desktop player; jump, remove, or clear queued videos from the desktop
-  or the phone remote; add new URLs with Queue; queue any item from History or
-  the Play page's recent chips while a video is playing. Queueing requires an
-  active player, and the queue is snapshotted so it can be restored after
-  restarting the app or server.
+  or the phone remote; insert a History or Watch Later item right after the
+  current track with Play next; add new URLs with Queue; queue any item from
+  History or the Play page's recent chips while a video is playing. Queueing
+  requires an active player, and the queue is snapshotted so it can be
+  restored after restarting the app or server.
 - **Playlists**: play or queue an entire YouTube/Vimeo playlist. Tracks are
   resolved up front, grouped in Up Next by playlist, and keep their titles and
   thumbnails. Private/deleted entries are skipped automatically. Played tracks
@@ -37,7 +38,8 @@ Send videos from your browser to an external media player (mpv) with one click.
   partially watched videos resume where they left off, including queued and
   playlist tracks when they load. History rows are keyboard-accessible and
   reveal their actions on focus. The newest 200 entries are kept by default;
-  Settings → Advanced can change the limit.
+  Settings → Advanced can change the limit, and History can be exported to and
+  imported from JSON.
 - **Desktop playback defaults**: volume, speed, and subtitle language apply to
   every mpv launch from the desktop; extra player arguments still take priority.
 - **Watch Later**: save videos from the in-page or thumbnail Save buttons, the
@@ -87,10 +89,14 @@ Send videos from your browser to an external media player (mpv) with one click.
 - **Tool manager**: Settings groups the playback engine, extras, and other
   players; shows versions, portable/system source, size, and which copy is in
   use; and supports importing existing binaries, opening/revealing the tools
-  folder, cancelling downloads, update checks, removal confirmation, rechecking
-  external installs, and optional automatic yt-dlp updates. Downloaded portable
-  copies are marked as checksum-verified, and manually imported copies are
-  labelled separately.
+  folder, opening the logs and data folders, cancelling downloads, update
+  checks for system and portable mpv,
+  yt-dlp, FFmpeg, and PotPlayer copies, per-tool release channels (yt-dlp
+  Stable/Nightly/Master, mpv and FFmpeg Stable/Nightly, PotPlayer
+  Stable/Beta), one-click updates, removal confirmation, rechecking external
+  installs, and optional automatic yt-dlp updates. Downloaded portable copies
+  are marked as checksum-verified, and manually imported copies are labelled
+  separately.
 - **Safety first**: the API binds to loopback by default, requires a token, and
   remote pairing uses short-lived codes rather than the master token.
 

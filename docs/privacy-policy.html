@@ -175,7 +175,7 @@
       </span>
 
       <h1>Privacy <span>Policy</span></h1>
-      <p class="meta">Effective date: 20 November 2026</p>
+      <p class="meta">Effective date: 22 December 2026</p>
 
       <div class="summary">
         <h2>In short</h2>
@@ -335,16 +335,20 @@
         </li>
         <li>
           <strong>Logs</strong> — server output, which can include the player
-          command line and the URL being played.
+          command line and the URL being played. The current log is rotated to
+          <code>server.log.1</code> at startup when it grows past 5 MB.
         </li>
         <li>
-          <strong>Downloads</strong> — tools you explicitly download through the
-          app (for example yt-dlp) and any SponsorBlock script you install.
+          <strong>Downloads and tool settings</strong> — tools you explicitly
+          download through the app (mpv, yt-dlp, FFmpeg, SponsorBlock), local
+          metadata recording each downloaded copy's version, update channel, and
+          checksum-verification time, and your selected update channels and
+          automatic-update preference.
         </li>
         <li>
-          <strong>Watch Later exports</strong> — JSON files you explicitly save,
-          containing saved URLs, titles, thumbnails, flags, custom order, and
-          playback progress.
+          <strong>Watch Later and History exports</strong> — JSON files you
+          explicitly save, containing saved URLs, titles, thumbnails, flags,
+          custom order, and playback progress.
         </li>
       </ul>
       <p>
@@ -360,9 +364,11 @@
         video, the server runs mpv and/or yt-dlp, which contact the video site
         and its media CDNs to stream the video and fetch metadata. If you
         install SponsorBlock, its mpv script contacts the SponsorBlock API to
-        look up sponsor segments. Downloads of yt-dlp or other tools come from
-        their upstream GitHub releases. These requests are governed by those
-        services' policies.
+        look up sponsor segments. Tool downloads and update checks contact the
+        upstream release services for yt-dlp, mpv, and FFmpeg on GitHub, and the
+        PotPlayer version page and installer on Kakao's daumcdn.net CDN; the
+        selected release channel decides which upstream build is queried. These
+        requests are governed by those services' policies.
       </p>
 
       <h2>Remote control</h2>
@@ -427,8 +433,8 @@
           server data directory after quitting the app.
         </li>
         <li>
-          <strong>Logs:</strong> delete <code>server.log</code> from the app's
-          logs directory.
+          <strong>Logs:</strong> delete <code>server.log</code> and
+          <code>server.log.1</code> from the app's logs directory.
         </li>
         <li>
           <strong>Remote devices:</strong> revoke individual sessions or all

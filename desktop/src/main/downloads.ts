@@ -15,6 +15,7 @@ import {
 import { chmod, copyFile, rename } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { app, dialog, net, shell } from "electron";
+import { getSavedToolChannels } from "./store";
 
 const BIN_DIR = join(app.getPath("userData"), "bin");
 
@@ -58,16 +59,58 @@ interface ResolvedSource {
   url: string;
   extract?: string;
   checksum?: ChecksumSpec;
+  /** Inline expected SHA-256 of the download (GitHub asset digest). */
+  sha256?: string;
+  /** Release identifier recorded with the install so updates can be checked. */
+  version?: string;
+  /** Channel the download came from. */
+  channel?: string;
 }
 
 interface PlatformSource {
-  /** Static download URL; omitted when a resolver supplies it at download time. */
+  /** Static URL for "link" entries (or a fallback for downloadable ones). */
   url?: string;
+  /** Channel-dependent URL for "link" entries. */
+  urlForChannel?: (channel: string) => string;
   type: "single" | "zip" | "link";
   extract?: string;
   checksum?: ChecksumSpec;
   /** Resolve URL/checksum/extract at download time for moving releases. */
-  resolver?: () => Promise<ResolvedSource>;
+  resolver?: (channel: string) => Promise<ResolvedSource>;
+}
+
+interface ToolChannelSpec {
+  default: string;
+  values: string[];
+}
+
+/** Release channels/build lines each tool can download and check against. */
+export const TOOL_CHANNELS: Record<string, ToolChannelSpec> = {
+  "yt-dlp": { default: "stable", values: ["stable", "nightly", "master"] },
+  mpv: { default: "nightly", values: ["stable", "nightly"] },
+  ffmpeg: { default: "nightly", values: ["stable", "nightly"] },
+  potplayer: { default: "stable", values: ["stable", "beta"] },
+};
+
+export function isToolChannel(id: string, channel: string): boolean {
+  return TOOL_CHANNELS[id]?.values.includes(channel) === true;
+}
+
+/** Effective channel for a tool (saved choice when valid, else default). */
+export function getToolChannel(id: string): string {
+  const spec = TOOL_CHANNELS[id];
+  if (!spec) return "stable";
+  const saved = getSavedToolChannels()[id];
+  return saved && spec.values.includes(saved) ? saved : spec.default;
+}
+
+/** Effective channel map for every channel-aware tool. */
+export function getToolChannels(): Record<string, string> {
+  const channels: Record<string, string> = {};
+  for (const id of Object.keys(TOOL_CHANNELS)) {
+    channels[id] = getToolChannel(id);
+  }
+  return channels;
 }
 
 interface DownloadableDef {
@@ -80,47 +123,155 @@ interface DownloadableDef {
   platformLinux: PlatformSource | null;
 }
 
-const YT_DLP_CHECKSUM =
-  "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS";
 const FFMPEG_CHECKSUM =
   "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/checksums.sha256";
+const FFMPEG_WIN64_ASSET = "ffmpeg-master-latest-win64-gpl.zip";
+const POTPLAYER_STABLE_URL =
+  "https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup64.exe";
+const POTPLAYER_BETA_URL =
+  "https://t1.daumcdn.net/potplayer/beta/PotPlayerSetup64.exe";
+
+const YT_DLP_REPOS: Record<string, string> = {
+  stable: "yt-dlp/yt-dlp",
+  nightly: "yt-dlp/yt-dlp-nightly-builds",
+  master: "yt-dlp/yt-dlp-master-builds",
+};
+
+function ytDlpRepo(channel: string): string {
+  return YT_DLP_REPOS[channel] ?? YT_DLP_REPOS.stable;
+}
+
+function resolveYtDlp(channel: string, exeName: string): ResolvedSource {
+  const base = `https://github.com/${ytDlpRepo(channel)}/releases/latest/download`;
+  return {
+    url: `${base}/${exeName}`,
+    checksum: { url: `${base}/SHA2-256SUMS`, fileName: exeName },
+    channel,
+  };
+}
+
+function potplayerSetupUrl(channel: string): string {
+  return channel === "beta" ? POTPLAYER_BETA_URL : POTPLAYER_STABLE_URL;
+}
+
+interface GithubReleaseAsset {
+  name: string;
+  browser_download_url: string;
+  updated_at?: string;
+  digest?: string | null;
+}
+
+interface GithubRelease {
+  tag_name?: string;
+  published_at?: string;
+  assets?: GithubReleaseAsset[];
+}
+
+async function fetchLatestRelease(
+  repo: string,
+  timeoutMs = 10000,
+): Promise<GithubRelease> {
+  const res = await net.fetch(
+    `https://api.github.com/repos/${repo}/releases/latest`,
+    {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "media-launcher",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      `GitHub release lookup failed for ${repo}: HTTP ${res.status}`,
+    );
+  }
+  return (await res.json()) as GithubRelease;
+}
 
 // zhongfly rotates mpv-winbuild releases daily and deletes old tags, so the
 // asset URL, its archive layout and its checksum all resolve at download time
 // from the release API instead of a pinned URL that rots (the old pinned
 // release already 404s).
 async function resolveMpvWinbuild(): Promise<ResolvedSource> {
-  const res = await net.fetch(
-    "https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest",
-    {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "media-launcher",
-      },
-      signal: AbortSignal.timeout(15000),
-    },
-  );
-  if (!res.ok) {
-    throw new Error(`mpv release lookup failed: HTTP ${res.status}`);
-  }
-  const release = (await res.json()) as {
-    assets?: { name: string; browser_download_url: string }[];
-  };
+  const release = await fetchLatestRelease("zhongfly/mpv-winbuild", 15000);
   const asset = release.assets?.find((a) =>
-    /^mpv-x86_64-\d{8}-[0-9a-f]+\.7z$/.test(a.name),
+    /^mpv-x86_64-\d{8}-(?:git-)?[0-9a-f]+\.7z$/.test(a.name),
   );
   if (!asset) {
     throw new Error("No mpv-x86_64 asset in latest mpv-winbuild release");
   }
-  // The archive unpacks into a folder named after the asset.
-  const stem = asset.name.replace(/\.7z$/, "");
   const sha = release.assets?.find((a) => a.name === "sha256.txt");
   return {
     url: asset.browser_download_url,
-    extract: `${stem}/mpv.exe`,
+    // The archive unpacks mpv.exe at its root.
+    extract: "mpv.exe",
     checksum: sha
       ? { url: sha.browser_download_url, fileName: asset.name }
       : undefined,
+    version: release.tag_name,
+    channel: "nightly",
+  };
+}
+
+// Official mpv releases ship a self-contained Windows zip whose digest is in
+// the release API; mpv.exe sits at the archive root.
+async function resolveMpvStable(): Promise<ResolvedSource> {
+  const release = await fetchLatestRelease("mpv-player/mpv", 15000);
+  const tag = release.tag_name;
+  if (!tag) throw new Error("No tag on latest mpv release");
+  const asset =
+    release.assets?.find(
+      (a) => a.name === `mpv-${tag}-x86_64-pc-windows-msvc.zip`,
+    ) ??
+    release.assets?.find((a) =>
+      /^mpv-v.+?-x86_64-pc-windows-msvc\.zip$/.test(a.name),
+    );
+  if (!asset) throw new Error("No Windows x64 asset in latest mpv release");
+  const digest = asset.digest
+    ?.match(/^sha256:([0-9a-f]{64})$/i)?.[1]
+    ?.toLowerCase();
+  return {
+    url: asset.browser_download_url,
+    extract: "mpv.exe",
+    ...(digest ? { sha256: digest } : {}),
+    version: tag,
+    channel: "stable",
+  };
+}
+
+async function resolveMpv(channel: string): Promise<ResolvedSource> {
+  return channel === "stable" ? resolveMpvStable() : resolveMpvWinbuild();
+}
+
+// BtbN republishes the "latest" tag as new builds land. Channel "nightly"
+// tracks the master build; "stable" picks the newest stable branch listed
+// (for example ffmpeg-n9.1-latest-win64-gpl-9.1.zip).
+async function resolveFfmpegWin64(channel: string): Promise<ResolvedSource> {
+  const release = await fetchLatestRelease("BtbN/FFmpeg-Builds", 15000);
+  const stable = findFfmpegStableAsset(release.assets);
+  const asset =
+    channel === "stable"
+      ? stable?.asset
+      : release.assets?.find((a) => a.name === FFMPEG_WIN64_ASSET);
+  if (!asset) {
+    throw new Error(
+      channel === "stable"
+        ? "No stable FFmpeg build in latest FFmpeg-Builds release"
+        : `No ${FFMPEG_WIN64_ASSET} asset in latest FFmpeg-Builds release`,
+    );
+  }
+  const sums = release.assets?.find((a) => a.name === "checksums.sha256");
+  const stem = asset.name.replace(/\.zip$/, "");
+  return {
+    url: asset.browser_download_url,
+    extract: `${stem}/bin/ffmpeg.exe`,
+    checksum: {
+      url: sums?.browser_download_url ?? FFMPEG_CHECKSUM,
+      fileName: asset.name,
+    },
+    version: asset.updated_at ?? release.published_at,
+    channel,
   };
 }
 
@@ -129,38 +280,37 @@ const DEFINITIONS: DownloadableDef[] = [
     id: "yt-dlp",
     name: "yt-dlp",
     description:
-      "Download URLs from YouTube and hundreds of other sites. Required for fetching video title and thumbnail metadata.",
+      "Resolves video streams from YouTube and hundreds of other sites. Used for playback, titles, and thumbnails.",
     size: "~20 MB",
     platformWin32: {
-      url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
       type: "single",
-      checksum: { url: YT_DLP_CHECKSUM, fileName: "yt-dlp.exe" },
+      resolver: (channel) =>
+        Promise.resolve(resolveYtDlp(channel, "yt-dlp.exe")),
     },
     platformDarwin: {
-      url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp",
       type: "single",
-      checksum: { url: YT_DLP_CHECKSUM, fileName: "yt-dlp" },
+      resolver: (channel) => Promise.resolve(resolveYtDlp(channel, "yt-dlp")),
     },
     platformLinux: {
-      url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp",
       type: "single",
-      checksum: { url: YT_DLP_CHECKSUM, fileName: "yt-dlp" },
+      resolver: (channel) => Promise.resolve(resolveYtDlp(channel, "yt-dlp")),
     },
   },
   {
     id: "ffmpeg",
     name: "FFmpeg",
     description:
-      "Audio/video processing. Used by yt-dlp to merge formats and download audio.",
-    size: "~70 MB",
+      "Merges video and audio streams and handles transcoding for yt-dlp.",
+    size: "~200 MB",
     platformWin32: {
       url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
       type: "zip",
       extract: "ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe",
       checksum: {
         url: FFMPEG_CHECKSUM,
-        fileName: "ffmpeg-master-latest-win64-gpl.zip",
+        fileName: FFMPEG_WIN64_ASSET,
       },
+      resolver: resolveFfmpegWin64,
     },
     platformDarwin: null,
     platformLinux: null,
@@ -168,12 +318,12 @@ const DEFINITIONS: DownloadableDef[] = [
   {
     id: "mpv",
     name: "mpv",
-    description: "Lightweight media player. Portable Windows build.",
-    size: "~30 MB",
+    description: "Lightweight media player used for playback.",
+    size: "~35 MB",
     platformWin32: {
       url: "https://github.com/zhongfly/mpv-winbuild/releases/latest",
       type: "zip",
-      resolver: resolveMpvWinbuild,
+      resolver: resolveMpv,
     },
     platformDarwin: null,
     platformLinux: null,
@@ -192,7 +342,11 @@ const DEFINITIONS: DownloadableDef[] = [
     name: "PotPlayer",
     description: "Feature-rich media player for Windows.",
     size: "",
-    platformWin32: { url: "https://potplayer.daum.net/", type: "link" },
+    platformWin32: {
+      url: POTPLAYER_STABLE_URL,
+      urlForChannel: potplayerSetupUrl,
+      type: "link",
+    },
     platformDarwin: null,
     platformLinux: null,
   },
@@ -200,7 +354,7 @@ const DEFINITIONS: DownloadableDef[] = [
     id: "sponsorblock",
     name: "SponsorBlock",
     description:
-      "Auto-skips sponsor segments in YouTube videos (mpv Lua script, queries the SponsorBlock API via curl). Loaded automatically when mpv launches.",
+      "Skips sponsor segments in YouTube videos via a lightweight mpv Lua script.",
     size: "~5 KB",
     platformWin32: {
       url: "https://codeberg.org/jouni/mpv_sponsorblock_minimal/raw/branch/master/sponsorblock_minimal.lua",
@@ -448,6 +602,25 @@ function findChecksumInSums(sums: string, fileName: string): string | null {
   return null;
 }
 
+async function hashFileSha256(filePath: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk as Buffer);
+  }
+  return hash.digest("hex");
+}
+
+async function verifyFileSha256(
+  filePath: string,
+  expected: string,
+): Promise<void> {
+  const actual = await hashFileSha256(filePath);
+  const want = expected.toLowerCase();
+  if (actual !== want) {
+    throw new Error(`Checksum mismatch: expected ${want}, got ${actual}`);
+  }
+}
+
 // Fail-closed: a download without a verifiable checksum is an error, not a
 // warning — these binaries get executed.
 async function verifyChecksum(
@@ -466,11 +639,7 @@ async function verifyChecksum(
   if (!expected) {
     throw new Error(`No checksum entry for ${fileName}`);
   }
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer);
-  }
-  const actual = hash.digest("hex");
+  const actual = await hashFileSha256(filePath);
   if (actual !== expected) {
     throw new Error(
       `Checksum mismatch for ${fileName}: expected ${expected}, got ${actual}`,
@@ -571,13 +740,17 @@ function getSystemExeName(def: DownloadableDef): string {
 
 const TOOL_INFO_CACHE = new Map<string, { at: number; info: ToolInfo }>();
 const TOOL_INFO_TTL = 30_000;
-const VERSIONED_TOOLS = new Set(["mpv", "yt-dlp", "ffmpeg"]);
+const VERSIONED_TOOLS = new Set(["mpv", "yt-dlp", "ffmpeg", "potplayer"]);
 const TOOL_META_PATH = join(BIN_DIR, ".tool-meta.json");
 
 interface ToolMetaEntry {
   verifiedAt?: number;
   importedAt?: number;
   sourceUrl?: string;
+  /** Release tag or build timestamp the installed copy came from. */
+  sourceVersion?: string;
+  /** Channel the installed copy was downloaded from. */
+  sourceChannel?: string;
 }
 type ToolMeta = Record<string, ToolMetaEntry>;
 
@@ -625,7 +798,60 @@ function invalidateToolInfo(): void {
   TOOL_INFO_CACHE.clear();
 }
 
+function normalizePotPlayerVersion(raw: string): string {
+  const value = raw.trim();
+  // Uninstall entries use "26.10.21.0"; PotPlayer's own key uses "v261021".
+  const dotted = value.match(/^(\d{2})\.(\d{1,2})\.(\d{1,2})(?:\.\d+)?$/);
+  if (dotted) {
+    return `v${dotted[1]}${dotted[2].padStart(2, "0")}${dotted[3].padStart(2, "0")}`;
+  }
+  return /^v/i.test(value) ? `v${value.slice(1)}` : `v${value}`;
+}
+
+function queryRegistryValue(key: string, name: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      "reg",
+      ["query", key, "/v", name],
+      { windowsHide: true, timeout: 5000 },
+      (err, stdout) => {
+        if (err) return resolve(null);
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const match = stdout.match(
+          new RegExp(`^\\s*${escaped}\\s+REG_SZ\\s+(.+?)\\s*$`, "m"),
+        );
+        resolve(match ? match[1].trim() : null);
+      },
+    );
+  });
+}
+
+/** Reads PotPlayer's installed version from its per-user or machine keys. */
+async function readPotPlayerVersion(): Promise<string | null> {
+  if (process.platform !== "win32") return null;
+  const lookups: [string, string][] = [
+    ["HKCU\\Software\\DAUM\\PotPlayer64", "ProgramVersion"],
+    ["HKCU\\Software\\DAUM\\PotPlayer", "ProgramVersion"],
+    ["HKLM\\SOFTWARE\\DAUM\\PotPlayer64", "ProgramVersion"],
+    ["HKLM\\SOFTWARE\\WOW6432Node\\DAUM\\PotPlayer", "ProgramVersion"],
+    [
+      "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PotPlayer64",
+      "DisplayVersion",
+    ],
+    [
+      "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PotPlayer",
+      "DisplayVersion",
+    ],
+  ];
+  for (const [key, name] of lookups) {
+    const value = await queryRegistryValue(key, name);
+    if (value) return normalizePotPlayerVersion(value);
+  }
+  return null;
+}
+
 function readToolVersion(id: string, path: string): Promise<string | null> {
+  if (id === "potplayer") return readPotPlayerVersion();
   return new Promise((resolve) => {
     const args = id === "ffmpeg" ? ["-version"] : ["--version"];
     execFile(
@@ -725,6 +951,7 @@ export async function listDownloads(): Promise<DownloadItem[]> {
   );
   return DEFINITIONS.map((def) => {
     const platform = getDefForPlatform(def);
+    const channel = getToolChannel(def.id);
     const exeName = getSystemExeName(def);
     const installed = existsSync(join(BIN_DIR, exeName));
     const systemAvailable = (SYSTEM_CACHE.get(exeName) ?? null) !== null;
@@ -744,7 +971,11 @@ export async function listDownloads(): Promise<DownloadItem[]> {
       platform: platform
         ? (process.platform as "win32" | "darwin" | "linux")
         : null,
-      url: platform?.url,
+      url: platform
+        ? platform.urlForChannel
+          ? platform.urlForChannel(channel)
+          : platform.url
+        : undefined,
       canDownload: platform?.type !== "link",
       installed,
       systemAvailable,
@@ -767,6 +998,7 @@ export async function startDownload(id: string): Promise<void> {
   if (!platform) throw new Error(`Not available on ${process.platform}`);
 
   ensureBinDir();
+  const channel = getToolChannel(id);
   downloadState.set(id, "downloading");
   downloadErrors.delete(id);
   downloadProgress.delete(id);
@@ -775,7 +1007,7 @@ export async function startDownload(id: string): Promise<void> {
   try {
     // Moving releases resolve their URL/checksum/extract at download time.
     const source: ResolvedSource = platform.resolver
-      ? await platform.resolver()
+      ? await platform.resolver(channel)
       : (platform as ResolvedSource);
     if (!source.url) throw new Error(`No download URL for ${id}`);
 
@@ -796,7 +1028,10 @@ export async function startDownload(id: string): Promise<void> {
       downloadProgress.set(id, { received, total }),
     );
     downloadProgress.delete(id);
-    if (source.checksum) {
+    if (source.sha256) {
+      await verifyFileSha256(tempPath, source.sha256);
+      console.log(`[download] ${id} checksum verified`);
+    } else if (source.checksum) {
       await verifyChecksum(tempPath, source.checksum);
       console.log(`[download] ${id} checksum verified`);
     }
@@ -831,13 +1066,26 @@ export async function startDownload(id: string): Promise<void> {
       }
     }
 
-    if (source.checksum) {
+    if (source.checksum || source.sha256) {
       setToolMeta(id, {
         verifiedAt: Date.now(),
         sourceUrl: source.url,
+        ...(source.version ? { sourceVersion: source.version } : {}),
+        ...((source.channel ?? channel)
+          ? { sourceChannel: source.channel ?? channel }
+          : {}),
       });
     } else {
       setToolMeta(id, null);
+    }
+    if (source.version) {
+      // A release may have rolled over since the version cache was filled.
+      const key = `${id}:${source.channel ?? channel}`;
+      const cached = latestVersionCache.get(key)?.value;
+      latestVersionCache.set(key, {
+        value: { ...cached, version: source.version },
+        at: Date.now(),
+      });
     }
     downloadState.set(id, "done");
     invalidateToolInfo();
@@ -931,68 +1179,355 @@ export async function deleteDownload(id: string): Promise<void> {
 
 export interface UpdateCheck {
   id: string;
+  /** Which copy was inspected: the app's portable copy or the system one. */
+  source: "portable" | "system" | null;
   installedVersion: string | null;
   latestVersion: string | null;
   updateAvailable: boolean;
 }
 
-let latestYtDlpCache: { version: string; at: number } | null = null;
-
-/** Runs `yt-dlp --version` on the downloaded portable binary, if present. */
-function getInstalledBinaryVersion(id: string): Promise<string | null> {
-  if (id !== "yt-dlp") return Promise.resolve(null);
-  const exeName = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
-  const p = join(BIN_DIR, exeName);
-  if (!existsSync(p)) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    execFile(
-      p,
-      ["--version"],
-      { windowsHide: true, timeout: 10000 },
-      (err, stdout) => {
-        resolve(err ? null : stdout.trim() || null);
-      },
-    );
-  });
+interface LatestToolVersion {
+  version: string;
+  /** Newest stable branch listed in BtbN's release, e.g. "9.1". */
+  ffmpegStable?: string;
 }
 
-/** Latest yt-dlp release tag, cached for an hour to stay polite with GitHub. */
-async function getLatestYtDlpVersion(): Promise<string | null> {
-  if (latestYtDlpCache && Date.now() - latestYtDlpCache.at < 3600_000) {
-    return latestYtDlpCache.version;
+const latestVersionCache = new Map<
+  string,
+  { value: LatestToolVersion; at: number }
+>();
+
+function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
   }
-  try {
-    const res = await net.fetch(
-      "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "media-launcher",
-        },
-        signal: AbortSignal.timeout(10000),
-      },
+  return 0;
+}
+
+function findFfmpegStableAsset(
+  assets: GithubReleaseAsset[] | undefined,
+): { asset: GithubReleaseAsset; version: string } | null {
+  let best: { asset: GithubReleaseAsset; version: string } | null = null;
+  for (const asset of assets ?? []) {
+    const match = asset.name.match(
+      /^ffmpeg-n(\d+(?:\.\d+)*)-latest-win64-gpl-\d+(?:\.\d+)*\.zip$/,
     );
-    if (!res.ok) return null;
-    const data = (await res.json()) as { tag_name?: string };
-    const version = data.tag_name ?? null;
-    if (version) latestYtDlpCache = { version, at: Date.now() };
-    return version;
+    const version = match?.[1];
+    if (!version) continue;
+    if (!best || compareVersions(version, best.version) > 0) {
+      best = { asset, version };
+    }
+  }
+  return best;
+}
+
+function parseLeadingVersion(version: string | null): string | null {
+  if (!version) return null;
+  const match = version.match(/^v?n?(\d+(?:\.\d+)*)/i);
+  return match ? match[1] : null;
+}
+
+/** PotPlayer date-codes releases in KST as YYMMDD (for example 261218). */
+function potPlayerDateCode(ms: number): string {
+  const kst = new Date(ms + 9 * 3600_000);
+  return [
+    String(kst.getUTCFullYear() % 100).padStart(2, "0"),
+    String(kst.getUTCMonth() + 1).padStart(2, "0"),
+    String(kst.getUTCDate()).padStart(2, "0"),
+  ].join("");
+}
+
+/** Latest release identifier for a tool/channel, cached for an hour. */
+async function getLatestToolVersion(
+  id: string,
+  channel: string,
+): Promise<LatestToolVersion | null> {
+  const key = `${id}:${channel}`;
+  const cached = latestVersionCache.get(key);
+  if (cached && Date.now() - cached.at < 3600_000) return cached.value;
+  let value: LatestToolVersion | null = null;
+  try {
+    if (id === "yt-dlp") {
+      const release = await fetchLatestRelease(ytDlpRepo(channel));
+      if (release.tag_name) value = { version: release.tag_name };
+    } else if (id === "mpv") {
+      const release = await fetchLatestRelease(
+        channel === "stable" ? "mpv-player/mpv" : "zhongfly/mpv-winbuild",
+      );
+      if (release.tag_name) value = { version: release.tag_name };
+    } else if (id === "ffmpeg") {
+      const release = await fetchLatestRelease("BtbN/FFmpeg-Builds");
+      const stable = findFfmpegStableAsset(release.assets);
+      const asset =
+        channel === "stable"
+          ? stable?.asset
+          : release.assets?.find((a) => a.name === FFMPEG_WIN64_ASSET);
+      const version = asset?.updated_at ?? release.published_at;
+      if (version) {
+        value = { version, ffmpegStable: stable?.version };
+      }
+    } else if (id === "potplayer") {
+      if (channel === "beta") {
+        const res = await net.fetch(POTPLAYER_BETA_URL, {
+          method: "HEAD",
+          headers: { "User-Agent": "media-launcher" },
+          signal: AbortSignal.timeout(10000),
+        });
+        const lastModified = res.ok ? res.headers.get("last-modified") : null;
+        const ms = lastModified ? Date.parse(lastModified) : Number.NaN;
+        if (Number.isFinite(ms)) value = { version: potPlayerDateCode(ms) };
+      } else {
+        const res = await net.fetch(
+          "https://t1.daumcdn.net/potplayer/PotPlayer/v4/Update2/UpdateEng.html",
+          {
+            headers: { "User-Agent": "media-launcher" },
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        if (res.ok) {
+          const html = await res.text();
+          const code = html.match(/\[(\d{6})\]/)?.[1];
+          if (code) value = { version: code };
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+  if (value) latestVersionCache.set(key, { value, at: Date.now() });
+  return value;
+}
+
+/** Extracts the release tag from a GitHub release download URL. */
+function tagFromReleaseUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(/\/releases\/download\/([^/]+)\//);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/** "2026-12-21-af4a2cd749" → "2026-12-21 (af4a2cd)". */
+function formatMpvVersion(tag: string): string {
+  const match = tag.match(/^(\d{4}-\d{2}-\d{2})-([0-9a-f]{7})[0-9a-f]*$/);
+  return match ? `${match[1]} (${match[2]})` : tag;
+}
+
+/** UTC "2026-12-21 13:57" for rolling builds identified by a timestamp. */
+function formatBuildTime(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
+}
+
+function fileMtimeMs(path: string): number | null {
+  try {
+    return statSync(path).mtimeMs;
   } catch {
     return null;
   }
 }
 
 export async function checkUpdate(id: string): Promise<UpdateCheck> {
-  const installedVersion = await getInstalledBinaryVersion(id);
-  const latestVersion = await getLatestYtDlpVersion();
+  const empty: UpdateCheck = {
+    id,
+    source: null,
+    installedVersion: null,
+    latestVersion: null,
+    updateAvailable: false,
+  };
+  const def = DEFINITIONS.find((d) => d.id === id);
+  if (!def || !VERSIONED_TOOLS.has(id)) return empty;
+  // mpv and FFmpeg only ship portable Windows builds; elsewhere they are
+  // system-managed and left to the package manager.
+  if (!getDefForPlatform(def)) return empty;
+  const channel = getToolChannel(id);
+
+  const exeName = getSystemExeName(def);
+  const portablePath = join(BIN_DIR, exeName);
+  let path: string;
+  let source: "portable" | "system";
+  if (existsSync(portablePath)) {
+    path = portablePath;
+    source = "portable";
+  } else {
+    const systemPath = await getSystemPath(exeName);
+    if (!systemPath) return empty;
+    path = systemPath;
+    source = "system";
+  }
+
+  const latest = await getLatestToolVersion(id, channel);
+  if (!latest) return { ...empty, source };
+  const latestRaw = latest.version;
+  const meta = source === "portable" ? readToolMeta()[id] : undefined;
+
+  if (id === "yt-dlp") {
+    const installed = await readToolVersion("yt-dlp", path);
+    return {
+      id,
+      source,
+      installedVersion: installed,
+      latestVersion: latestRaw,
+      updateAvailable: !!installed && installed !== latestRaw,
+    };
+  }
+
+  if (id === "mpv") {
+    if (channel === "stable") {
+      const rawVersion = await readToolVersion("mpv", path);
+      if (!rawVersion) {
+        return { ...empty, source, latestVersion: latestRaw };
+      }
+      return {
+        id,
+        source,
+        installedVersion: rawVersion,
+        latestVersion: latestRaw,
+        updateAvailable:
+          rawVersion.replace(/^v/i, "") !== latestRaw.replace(/^v/i, ""),
+      };
+    }
+    const stored = meta?.sourceVersion ?? tagFromReleaseUrl(meta?.sourceUrl);
+    if (stored) {
+      return {
+        id,
+        source,
+        installedVersion: formatMpvVersion(stored),
+        latestVersion: formatMpvVersion(latestRaw),
+        updateAvailable: stored !== latestRaw,
+      };
+    }
+    // System or manually supplied mpv has no recorded release tag; compare
+    // the commit hash mpv prints in --version against the latest winbuild tag.
+    const rawVersion = await readToolVersion("mpv", path);
+    const installedHash = rawVersion?.match(/-g([0-9a-f]+)\b/)?.[1];
+    const latestHash = latestRaw.match(/-([0-9a-f]+)$/)?.[1];
+    if (!rawVersion || !installedHash || !latestHash) {
+      return { ...empty, source, installedVersion: rawVersion };
+    }
+    return {
+      id,
+      source,
+      installedVersion: rawVersion,
+      latestVersion: formatMpvVersion(latestRaw),
+      updateAvailable: installedHash.slice(0, 7) !== latestHash.slice(0, 7),
+    };
+  }
+
+  if (id === "potplayer") {
+    if (source !== "system") {
+      return { ...empty, source, latestVersion: `v${latestRaw}` };
+    }
+    const installed = await readToolVersion("potplayer", path);
+    const latestVersion = `v${latestRaw}`;
+    if (!installed) {
+      return { ...empty, source, latestVersion };
+    }
+    const installedCode = installed.match(/(\d{6})$/)?.[1] ?? null;
+    return {
+      id,
+      source,
+      installedVersion: installed,
+      latestVersion,
+      // PotPlayer's date-coded releases sort numerically (261021 < 261101).
+      // Older semantic versions cannot be compared directly and are outdated.
+      updateAvailable: installedCode
+        ? Number(installedCode) < Number(latestRaw)
+        : true,
+    };
+  }
+
+  if (source === "system") {
+    const installed = await readToolVersion("ffmpeg", path);
+    if (!installed) return { ...empty, source };
+    const installedSemver = parseLeadingVersion(installed);
+    const latestMs = Date.parse(latestRaw);
+    if (channel === "stable") {
+      if (installedSemver && latest.ffmpegStable) {
+        return {
+          id,
+          source,
+          installedVersion: installed,
+          latestVersion: latest.ffmpegStable,
+          updateAvailable:
+            compareVersions(installedSemver, latest.ffmpegStable) < 0,
+        };
+      }
+      if (!installedSemver) {
+        // A nightly-only build does not satisfy the Stable channel.
+        const latestLabel =
+          latest.ffmpegStable ??
+          (Number.isFinite(latestMs) ? formatBuildTime(latestMs) : null);
+        return {
+          id,
+          source,
+          installedVersion: installed,
+          latestVersion: latestLabel,
+          updateAvailable: true,
+        };
+      }
+    } else if (installedSemver) {
+      // A numbered release build does not satisfy the Nightly channel.
+      if (!Number.isFinite(latestMs)) {
+        return { ...empty, source, installedVersion: installed };
+      }
+      return {
+        id,
+        source,
+        installedVersion: installed,
+        latestVersion: formatBuildTime(latestMs),
+        updateAvailable: true,
+      };
+    }
+    // Same-channel nightly builds have no comparable number; fall back to the
+    // binary's timestamp against the newest published build.
+    const installedMs = fileMtimeMs(path);
+    if (!Number.isFinite(latestMs) || installedMs === null) {
+      return { ...empty, source, installedVersion: installed };
+    }
+    return {
+      id,
+      source,
+      installedVersion: installed,
+      latestVersion: formatBuildTime(latestMs),
+      updateAvailable: latestMs > installedMs + 5 * 60_000,
+    };
+  }
+
+  // Portable FFmpeg copies are rolling builds; compare build timestamps and
+  // the channel they came from.
+  const recorded = meta?.sourceVersion;
+  const recordedMs = recorded ? Date.parse(recorded) : Number.NaN;
+  const recordedValid = Number.isFinite(recordedMs);
+  const installedMs = recordedValid
+    ? recordedMs
+    : (meta?.verifiedAt ?? fileMtimeMs(path));
+  const latestMs = Date.parse(latestRaw);
+  if (!Number.isFinite(latestMs)) return empty;
+  const channelChanged =
+    meta?.sourceChannel !== undefined && meta.sourceChannel !== channel;
+  const installedLabel = await readToolVersion("ffmpeg", path);
+  const latestLabel =
+    channel === "stable" && latest.ffmpegStable
+      ? latest.ffmpegStable
+      : formatBuildTime(latestMs);
   return {
     id,
-    installedVersion,
-    latestVersion,
+    source,
+    installedVersion:
+      installedLabel ??
+      (installedMs !== null && installedMs > 0
+        ? formatBuildTime(installedMs)
+        : null),
+    latestVersion: latestLabel,
     updateAvailable:
-      !!installedVersion &&
-      !!latestVersion &&
-      installedVersion !== latestVersion,
+      installedMs !== null &&
+      installedMs > 0 &&
+      (channelChanged ||
+        (recordedValid
+          ? installedMs !== latestMs
+          : latestMs > installedMs + 5 * 60_000)),
   };
 }
 

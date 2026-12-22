@@ -72,6 +72,7 @@ export interface ProbeResult {
 
 export interface UpdateCheck {
   id: string;
+  source: "portable" | "system" | null;
   installedVersion: string | null;
   latestVersion: string | null;
   updateAvailable: boolean;
@@ -477,6 +478,17 @@ export async function getAutoUpdateYtDlp(): Promise<boolean> {
 
 export async function setAutoUpdateYtDlp(enabled: boolean): Promise<boolean> {
   return api.downloads.setAutoUpdate(enabled);
+}
+
+export async function getToolChannels(): Promise<Record<string, string>> {
+  return api.downloads.channels();
+}
+
+export async function setToolChannel(
+  id: string,
+  channel: string,
+): Promise<Record<string, string>> {
+  return api.downloads.setChannel(id, channel);
 }
 
 export async function startDownload(id: string): Promise<DownloadItem[]> {

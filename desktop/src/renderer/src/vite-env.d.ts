@@ -374,10 +374,16 @@ interface ElectronAPI {
     cancel: (id: string) => Promise<boolean>;
     getAutoUpdate: () => Promise<boolean>;
     setAutoUpdate: (enabled: boolean) => Promise<boolean>;
+    channels: () => Promise<Record<string, string>>;
+    setChannel: (
+      id: string,
+      channel: string,
+    ) => Promise<Record<string, string>>;
     start: (id: string) => Promise<DownloadItem[]>;
     delete: (id: string) => Promise<DownloadItem[]>;
     updateCheck: (id: string) => Promise<{
       id: string;
+      source: "portable" | "system" | null;
       installedVersion: string | null;
       latestVersion: string | null;
       updateAvailable: boolean;
