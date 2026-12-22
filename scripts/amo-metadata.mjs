@@ -32,9 +32,9 @@ const notes = execFileSync(
   // AMO's release notes field is plain text; drop Markdown heading markers.
   .replace(/^#{1,6}\s+/gm, "");
 
-// AMO's release-notes field is small; keep the public notes readable and link
-// readers to the changelog instead of rejecting an oversized submission.
-const MAX_RELEASE_NOTES = 4500;
+// AMO's release-notes field is small (3000 characters in the Developer Hub);
+// keep the public notes within that limit.
+const MAX_RELEASE_NOTES = 3000;
 let releaseNotes = notes;
 if (releaseNotes.length > MAX_RELEASE_NOTES) {
   const cut = releaseNotes.lastIndexOf("\n", MAX_RELEASE_NOTES);
